@@ -116,7 +116,9 @@ export async function baueStrand(szene, guete) {
     kasse.add(netz(kasten(1.5, 0.95, 1.2), rot, 0, 0.47, 0), netz(kasten(1.7, 0.08, 0.5), dunkel, 0, 0.98, 0.6)); [-1, 1].forEach((a) => [-1, 1].forEach((b) => kasse.add(netz(kasten(0.09, 1.5, 0.09), creme, a * 0.7, 1.65, b * 0.55))));
     kasse.add(netz(kasten(1.5, 1.5, 0.06), rot, 0, 1.65, -0.57)); for (let i = 0; i < 6; i++) kasse.add(netz(kasten(0.32, 0.07, 1.75), i % 2 ? rot : creme, -0.8 + i * 0.32, 2.48, 0.08, 0.16));
     const t = malen(512, 128, (g) => { g.fillStyle = '#f7ebc8'; g.fillRect(0, 0, 512, 128); g.strokeStyle = '#8e2b22'; g.lineWidth = 8; g.strokeRect(8, 8, 496, 112); g.fillStyle = '#2b1c10'; g.textAlign = 'center'; g.font = '66px "IM Fell", serif'; g.fillText('Nur mit Karte', 256, 86); }); kasse.add(netz(kasten(1.75, 0.44, 0.05), mat({ map: t }), 0, 2.82, 0.5));
-    K.obj.position.set(0, 0.42, -0.1); kasse.add(K.obj); kasse.add(laterne(-0.62, 2.12, 0.62, 3.2)); setze(kasse, 7.25, -0.7, -0.55, -0.1); kasse.position.y = hoehe(6.9, -0.6) - 0.1; fertig(kasse); }
+    K.obj.position.set(0, 0.42, -0.1); kasse.add(K.obj); kasse.add(laterne(-0.62, 2.12, 0.62, 3.2)); setze(kasse, 7.25, -0.7, -0.55, -0.1); kasse.position.y = hoehe(6.9, -0.6) - 0.1; fertig(kasse);
+    // Das Licht hängt fest in der Szene und wird nur dunkel gestellt. Käme es erst mit der Kasse dazu, müsste die Grafikkarte mitten im Spiel alle Werkstoffe neu übersetzen, und das Bild friert ein.
+    kasse.updateMatrixWorld(true); const l = lichter.at(-1); l[2] = kasse; szene.attach(l[0]); }
   const schranke = G(), balken = G(); { schranke.add(netz(rohr(0.1, 0.12, 1.15, 12), eisen, 0, 0.55, 0)); for (let i = 0; i < 7; i++) balken.add(netz(rohr(0.055, 0.055, 0.42, 10), mat({ color: i % 2 ? 0xf5f0e2 : 0xc93a32 }), -0.25 - i * 0.42, 0, 0, 0, 0, Math.PI / 2)); balken.position.set(0, 1.0, 0.12); schranke.add(balken); setze(schranke, 6.7, -1.9, 0.5); fertig(schranke); }
   const schild = G(netz(rohr(0.05, 0.05, 1.1, 8), dunkel, 0, 0.5, 0), netz(kasten(1.15, 0.55, 0.05), mat({ map: malen(384, 184, (g) => { g.fillStyle = '#ead9ae'; g.fillRect(0, 0, 384, 184); g.fillStyle = '#2b1c10'; g.textAlign = 'center'; g.font = '52px "IM Fell", serif'; g.fillText('Naturdenkmal', 192, 78); g.font = 'italic 38px "IM Fell", serif'; g.fillText('Bitte nicht füttern', 192, 138); }) }), 0, 1.1, 0.04)); setze(schild, 2.95, -4.0, 0.15); schild.position.y = Math.max(schild.position.y, 0.1); fertig(schild);
 
@@ -172,7 +174,9 @@ export async function baueStrand(szene, guete) {
   }
   // Was Bastian eingesteckt hat, liegt nicht mehr am Strand. daliegt(id) kommt aus den Regeln.
   function aufraeumen(daliegt, m) { kartenrohr.visible = daliegt('kartenrohr'); kekse.visible = !m.zwiebackGenommen; }
-  const nebelpuff = new THREE.InstancedMesh(kugel(0.5, 12), new THREE.MeshBasicMaterial({ color: 0xc9d2e6, transparent: true, opacity: 0.55, depthWrite: false }), 16); nebelpuff.visible = false; nebelpuff.frustumCulled = false; nebelpuff.raycast = () => {}; szene.add(nebelpuff); let puffT = 9; const puffO = new THREE.Vector3();
+  // Staubwolke aus weichen, unregelmäßigen Schwaden
+  const schwade = malen(128, 128, (g) => { const r = zufall(41); for (let i = 0; i < 46; i++) { const a = r() * 6.3, q = Math.sqrt(r()) * 34, R = 9 + r() * 19, x = 64 + Math.cos(a) * q, y = 64 + Math.sin(a) * q, v = g.createRadialGradient(x, y, 0, x, y, R), h = 190 + r() * 65 | 0; v.addColorStop(0, `rgba(${h},${h},${h},.2)`); v.addColorStop(1, `rgba(${h},${h},${h},0)`); g.fillStyle = v; g.fillRect(0, 0, 128, 128); } });
+  const nebelpuff = G(); { const r = zufall(23); for (let i = 0; i < 20; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: schwade, color: i % 3 ? 0x9a8a7e : 0x77706e, transparent: true, opacity: 0, depthWrite: false })); m.raycast = () => {}; m.userData = { a: r() * 6.3, weit: 0.35 + r() * 1.3, hoch: r(), dreh: (r() - 0.5) * 0.9, gross: 1.3 + r() * 1.1, spaet: r() * 0.18 }; m.material.rotation = r() * 6.3; nebelpuff.add(m); } } nebelpuff.visible = false; szene.add(nebelpuff); let puffT = 9; const puffO = new THREE.Vector3();
   const puff = (x, y, z) => { puffO.set(x, y, z); puffT = 0; nebelpuff.visible = true; };
 
   // Animierte Übergänge; „lauf(dauer, f)“ ruft f(0..1) auf
@@ -184,16 +188,20 @@ export async function baueStrand(szene, guete) {
     else if (name === 'schranke') await lauf(1.1, (t) => { balken.rotation.z = -1.25 * stufe(0, 1, t); });
   }
 
+  // Zeigt vor dem Start einmal alles, was erst später auftaucht, damit die Grafikkarte es schon kennt
+  const spaeter = () => [kasse, schranke, schild, gepaeck, hut, nebelpuff]; let vorher;
+  const allesZeigen = (x) => { if (x) vorher = spaeter().map((o) => o.visible); spaeter().forEach((o, i) => { o.visible = x || vorher[i]; }); };
+
   const M = new THREE.Matrix4(); let glockeT = 9;
   function bewege(dt) {
     zeit.value += dt; const t = zeit.value;
     for (const f of Object.values(figuren)) f.bewege(dt);
-    lichter.forEach(([l, s], i) => l.intensity = s * (0.9 + 0.1 * Math.sin(t * 7 + i * 2) * Math.sin(t * 3.1 + i)));
+    lichter.forEach(([l, s, an], i) => l.intensity = an && !an.visible ? 0 : s * (0.9 + 0.1 * Math.sin(t * 7 + i * 2) * Math.sin(t * 3.1 + i)));
     glockeT += dt; schwing.rotation.x = Math.sin(glockeT * 7) * 0.6 * Math.exp(-glockeT * 1.1) + Math.sin(t * 0.9) * 0.03;
-    if (zustand === 'koffer') felsLeib.rotation.z = Math.sin(t * 1.6) * 0.015; felsLeib.scale.y = 1 + (st.redet ? Math.abs(Math.sin(t * 9)) * 0.06 : 0);
+    if (zustand === 'koffer') felsLeib.rotation.z = Math.sin(t * 1.6) * 0.015; felsLeib.scale.y = 1 + (st.redet ? (st.pegel ?? Math.abs(Math.sin(t * 9))) * 0.06 : 0);
     moewen.forEach((m, i) => { m.rotation.y += Math.sin(t * 0.7 + i * 3) * 0.004; m.position.y += Math.sin(t * 2 + i) * 0.0002; });
     fo.forEach(([x, y, z, p], i) => { const s = 0.4 + 0.8 * Math.max(0, Math.sin(t * 1.3 + p)); const X = x + Math.sin(t * 0.4 + p) * 0.7, Z = z + Math.cos(t * 0.33 + p * 2) * 0.7; M.makeScale(s, s, s).setPosition(X, Math.max(hoehe(X, Z), 0) + y + Math.sin(t * 0.8 + p) * 0.2, Z); funken.setMatrixAt(i, M); }); funken.instanceMatrix.needsUpdate = true;
-    if (nebelpuff.visible) { puffT += dt; const q = puffT / 1.3; if (q >= 1) nebelpuff.visible = false; else for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 0.4 + q * (1.2 + (i % 4) * 0.35), s = (1 - q) * (1.1 + (i % 3) * 0.4); M.makeScale(s, s, s).setPosition(puffO.x + Math.cos(a) * r, puffO.y + (i % 5) * 0.35 - 0.5 + q * 0.6, puffO.z + Math.sin(a) * r); nebelpuff.setMatrixAt(i, M); } nebelpuff.instanceMatrix.needsUpdate = true; }
+    if (nebelpuff.visible) { puffT += dt; if (puffT > 2.6) nebelpuff.visible = false; else for (const m of nebelpuff.children) { const u = m.userData, q = klemme((puffT - u.spaet) / 2.3, 0, 1), weg = 1 - (1 - q) ** 4; m.material.opacity = Math.min(1, q * 14) * (1 - q) ** 1.6; m.material.rotation += u.dreh * dt * (1 - q); m.scale.setScalar(u.gross * (0.5 + weg * 1.7)); m.position.set(puffO.x + Math.cos(u.a) * u.weit * weg * 1.5, puffO.y - 0.9 + u.hoch * 1.5 * weg + q * 0.35, puffO.z + 0.7 + Math.sin(u.a) * u.weit * weg * 1.1); } }
   }
 
   // Hindernisse für das Laufen: x, z, Radius
@@ -209,6 +217,6 @@ export async function baueStrand(szene, guete) {
     pfad([[-0.9, -1.9], [-0.7, -0.6], [-0.1, 0.5], [-0.9, 1.4], [-1.3, 2.3]], 0.5, 0.1, 0.5, 3); pfad([[4.4, 3.0], [1.6, 2.0], [-0.9, 0.6], [-3.4, 0.7]], 0.62, 0.09, 0.03, 4); pfad([[-3.9, 1.0], [-5.6, 2.1], [-6.4, 4.4], [-4.6, 6.4]], 0.62, 0.09, 0.03, 5);
   }
 
-  return { boden, spuren, alteSpuren, ziele, figuren, fels, st, zeige, aufraeumen, daliegend: (id) => ({ kartenrohr, kekse })[id].visible, szeneSpiel, bewege, hindernisse, erlaubt, kameras, laeute: () => { glockeT = 0; }, dreieckeBaum, start: [-1.3, 2.4] };
+  return { boden, spuren, alteSpuren, ziele, figuren, fels, st, zeige, allesZeigen, aufraeumen, daliegend: (id) => ({ kartenrohr, kekse })[id].visible, szeneSpiel, bewege, hindernisse, erlaubt, kameras, laeute: () => { glockeT = 0; }, dreieckeBaum, start: [-1.3, 2.4] };
 }
 const perle = new THREE.MeshStandardMaterial({ color: 0xf2d8c8, roughness: 0.4 }), messingMuschel = new THREE.MeshStandardMaterial({ color: 0xd99a80, roughness: 0.5 });

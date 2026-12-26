@@ -17,7 +17,7 @@ async function spiele(name) {
   const pruefe = (x, t) => { if (!x) throw new Error(`${name}: ${t}`); };
   const uhr = (s = 1) => p.evaluate((n) => { for (let i = 0; i < n; i++) __spiel.schritt(0.05); }, Math.round(s * 20)).then(() => p.evaluate(() => new Promise((r) => setTimeout(r, 0))));
   const tippe = (x, y) => (g.touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y));
-  const druecke = async (s) => { const e = typeof s === 'string' ? p.locator(s) : s; if (g.touch) await e.tap({ timeout: 5000 }); else await e.click({ timeout: 5000 }); };
+  const druecke = async (s) => { const e = typeof s === 'string' ? p.locator(s) : s; if (g.touch) await e.tap({ timeout: 30000 }); else await e.click({ timeout: 30000 }); };
   const bild = async (t) => { if (!bilder) return; await p.evaluate(() => __spiel.male()); await p.screenshot({ path: `test/bilder/${name}-${t}.png`, timeout: 60000 }); };
   const sichtbar = (s) => p.locator(s).isVisible();
   const imBild = async (s) => { const b = await p.locator(s).boundingBox(); pruefe(b && b.x >= -1 && b.y >= -1 && b.x + b.width <= g.w + 1 && b.y + b.height <= g.h + 1, `${s} ragt aus dem Bild ${JSON.stringify(b)}`); };
@@ -56,7 +56,7 @@ async function spiele(name) {
   }
 
   await p.goto(`${adresse}&grafik=${g.g}`); await p.waitForFunction(() => window.__spiel, null, { timeout: 90000 }); await bild('titel');
-  await druecke('#titelknoepfe button'); await bisRuhe(); await uhr(2); await bild('strand');
+  await druecke('#titelknoepfe button'); await uhr(1); await p.waitForFunction(() => __spiel.pegel > 0.02, null, { timeout: 20000 }).catch(() => pruefe(false, 'keine Stimme zu hören')); await bisRuhe(); await uhr(2); await bild('strand');
   await druecke('#k-zeigen'); await uhr(0.2); await bild('zeigen'); pruefe(await p.locator('#marken i').count() >= 4, 'Zeigen zeigt zu wenig');
   await druecke('#k-hilfe'); await druecke(p.locator('#notiz button', { hasText: 'Deutlicher' })); await imBild('#notiz'); await bild('hilfe'); await druecke(p.locator('#notiz button', { hasText: 'Danke' }));
 
@@ -92,6 +92,7 @@ async function spiele(name) {
 
   // gesicherten Platz laden
   await druecke('#ende button'); await bisRuhe(); await druecke('#k-menue'); await druecke(p.locator('#menue button', { hasText: 'Laden' }).first()); await uhr(0.5); pruefe((await merker()).szene === 'denkmal' && !(await merker()).wegFrei, 'Platz 1 falsch geladen');
+  pruefe(await p.evaluate(() => __spiel.stimmen) > 40, 'Figuren sprechen nicht: ' + await p.evaluate(() => __spiel.stimmen));
   pruefe(!fehler.length, 'Browserfehler: ' + fehler.join(' | ')); await k.close(); return name;
 }
 

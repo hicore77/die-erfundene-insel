@@ -9,5 +9,6 @@ Das Spiel läuft eigenständig. Alles, was aus Hicore Ride stammt, liegt als Kop
 | `material/modelle/bastian.glb`, `enno.glb`, `kuno.glb` | eigene Entwürfe, erzeugt mit Higgsfield (GPT Image, Tripo H3.1, Meshy-Skelett und -Bewegungen) im Konto des Projektinhabers | Nutzungsbedingungen von Higgsfield |
 | übrige `material/modelle/*` | Hicore Ride | vor einer kommerziellen Nutzung prüfen |
 | `material/klang/*` | Hicore Ride | vor einer kommerziellen Nutzung prüfen |
+| `material/stimmen/*` | mit Fish Audio (Modell s3-pro) erzeugt, vier dort als lizenziert geführte Stimmen, siehe `werkzeug/regie.mjs` | Nutzungsbedingungen von Fish Audio, bezahlte Nutzung |
 | `material/schrift/*` | IM Fell DW Pica, Alegreya Sans (Fontsource) | SIL Open Font License 1.1 |
 | Palmen, Pflanzen, Meer, Himmel, Steg, Wrack, Karte, Kasse, Texte, Rätsel | eigens für dieses Spiel | – |

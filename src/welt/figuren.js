@@ -49,7 +49,7 @@ class Figur {
     if (this.halt) this.kopf.quaternion.copy(this.halt); // eigene Kopfbewegung vom letzten Bild zurücknehmen
     this.mischer.update(dt);
     if (this.kopf) { this.halt = (this.halt || new THREE.Quaternion()).copy(this.kopf.quaternion); this.kopf.rotation.x += r * (Math.sin(this.t * 6.1) * 0.035 + Math.sin(this.t * 2.3) * 0.03); this.kopf.rotation.y += Math.sin(this.t * 0.43) * 0.07 * (1 - g) + r * Math.sin(this.t * 1.9) * 0.05; }
-    this.offen.value = r * Math.max(0, Math.sin(this.t * 15.7) * 0.55 + Math.sin(this.t * 9.1 + 1) * 0.45 + 0.15) * 0.011;
+    this.offen.value = r * (this.pegel ?? Math.max(0, Math.sin(this.t * 15.7) * 0.55 + Math.sin(this.t * 9.1 + 1) * 0.45 + 0.15)) * 0.011; // mit Aufnahme folgt der Mund der Stimme
   }
 }
 

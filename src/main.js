@@ -3,14 +3,16 @@ import * as THREE from 'three';
 import * as daten from './daten/strand.js';
 import { Spiel } from './logik.js';
 import { speicher } from './speicher.js';
+import { aufnahmen } from './daten/stimmen.js';
+import { schluessel } from './daten/sprechtext.js';
 import { klang } from './ton.js';
 import * as karte from './karte.js';
 import { baueStrand } from './welt/strand.js';
 
 const $ = (id) => document.getElementById(id), an = (e, x = true) => { e.hidden = !x; };
-const VERSION = '0.3.0', frage = new URLSearchParams(location.search), test = frage.has('test');
+const VERSION = '0.4.0', frage = new URLSearchParams(location.search), test = frage.has('test');
 const beruehrung = matchMedia('(pointer: coarse)').matches, klein = Math.min(screen.width, screen.height) < 600;
-const option = { grafik: beruehrung && klein ? 'niedrig' : 'mittel', ton: true, ...(speicher.lies('optionen') || {}) };
+const option = { grafik: beruehrung && klein ? 'niedrig' : 'mittel', ton: true, stimmen: 'laut', ...(speicher.lies('optionen') || {}) };
 if (['niedrig', 'mittel', 'hoch'].includes(frage.get('grafik'))) option.grafik = frage.get('grafik');
 
 const el = (t, text, f) => { const e = document.createElement(t); if (text != null) e.textContent = text; if (f) e.onclick = f; return e; };
@@ -74,15 +76,19 @@ function laufe(dt) {
 }
 
 // ---------- Bühne: das, was die Logik auslöst ----------
-let weiterF = null;
+let weiterF = null, gesprochen = 0;
 const buehne = {
   async sag(wer, text) {
     const f = daten.figuren[wer]; redner = wer; $('rede').querySelector('b').textContent = f.name; $('rede').querySelector('b').style.color = f.farbe; $('rede').querySelector('p').textContent = text; an($('rede')); hud();
-    let fertig = false; await Promise.race([new Promise((ok) => { weiterF = ok; }), warte(1.5 + text.length * 0.062)]); fertig = true; weiterF = null; redner = null; an($('rede'), !fertig);
+    const k = schluessel(wer, text), dauer = option.ton && option.stimmen !== 'aus' && aufnahmen[k], s = dauer ? klang.sprich(k) : null, lesen = 1.5 + text.length * 0.062;
+    s?.los.then((x) => { gesprochen += x; });
+    const vonSelbst = async () => { if (s && await Promise.race([s.los, warte(1.5)])) await warte(dauer + 0.35); else await warte(lesen); }; // mit Stimme geht es nach dem letzten Wort weiter
+    await Promise.race([new Promise((ok) => { weiterF = ok; }), vonSelbst()]); s?.stopp(); weiterF = null; redner = null; an($('rede'), false);
   },
   waehle(texte) { return new Promise((ok) => { const w = $('wahl'); w.replaceChildren(...texte.map((t, i) => el('button', t, (e) => { e.stopPropagation(); an(w, false); ok(i); }))); an(w); hud(); }); },
   geaendert() { taschen(); },
-  async szene(n) { if (n !== 'schranke') klang.spiel('puff'); await welt.szeneSpiel(n, lauf); welt.zeige(spiel.z.merker.szene ? { ...spiel.z.merker, felsWeg: spiel.z.merker.felsWeg || n === 'abreise' || n === 'radiert', wegFrei: spiel.z.merker.wegFrei || n === 'schranke' } : { szene: '', felsWeg: n === 'radiert' }); },
+  async szene(n) { speicher.schreib('heikel', 1); try { await this.wechsel(n); await warte(0.3); } finally { speicher.weg('heikel'); } }, // bleibt das Bild hier hängen, nimmt der nächste Start den einfacheren Grafikweg
+  async wechsel(n) { if (n !== 'schranke') klang.spiel('puff'); await welt.szeneSpiel(n, lauf); welt.zeige(spiel.z.merker.szene ? { ...spiel.z.merker, felsWeg: spiel.z.merker.felsWeg || n === 'abreise' || n === 'radiert', wegFrei: spiel.z.merker.wegFrei || n === 'schranke' } : { szene: '', felsWeg: n === 'radiert' }); },
   async kamera(n) { kameraName = n && welt.kameras[n] ? n : 'total'; schwenkZ = 0; zoom.neigZ = 0; if (n) await warte(0.45); },
   async klang(n) { klang.spiel(n); if (n === 'glocke') { welt.laeute(); await warte(0.7); } },
   karte: (modus) => karteAuf(modus),
@@ -218,8 +224,9 @@ function menue() {
   schliesse(); const p = $('menue').firstElementChild, zeile = (t, ...k) => { const z = el('div'); z.className = 'zeile'; const r = el('div'); r.className = 'reihe'; r.append(...k); z.append(el('span', t), r); return z; };
   const teile = [el('h2', 'Menü')];
   for (let i = 1; i <= 3; i++) { const s = speicher.lies('platz' + i), k = [el('button', 'Sichern', () => { speicher.schreib('platz' + i, { ...spiel.sichere(), ort: null, spuren: welt.spuren.sichere(), zeit: Date.now() }); menue(); })]; if (s) k.push(el('button', 'Laden', () => { beginne(s); menueZu(); })); teile.push(zeile(`Spielstand ${i}: ${s ? zeitText(s.zeit) : 'leer'}`, ...k)); }
-  teile.push(zeile('Grafik', ...['niedrig', 'mittel', 'hoch'].map((g) => { const b = el('button', g, () => { option.grafik = g; speicher.schreib('optionen', option); sichere(); try { sessionStorage.setItem('insel-weiter', '1'); } catch { /* egal */ } location.reload(); }); b.classList.toggle('an', option.grafik === g); return b; })));
+  teile.push(zeile('Grafik', ...['niedrig', 'mittel', 'hoch'].map((g) => { const b = el('button', g, () => { option.grafik = g; option.einfach = false; speicher.schreib('optionen', option); sichere(); try { sessionStorage.setItem('insel-weiter', '1'); } catch { /* egal */ } location.reload(); }); b.classList.toggle('an', option.grafik === g); return b; })));
   teile.push(zeile('Ton', ...[true, false].map((t) => { const b = el('button', t ? 'an' : 'aus', () => { option.ton = t; klang.schalte(t); speicher.schreib('optionen', option); menue(); }); b.classList.toggle('an', option.ton === t); return b; })));
+  teile.push(zeile('Stimmen', ...['laut', 'leise', 'aus'].map((t) => { const b = el('button', t, () => { option.stimmen = t; stimmen(); speicher.schreib('optionen', option); menue(); }); b.classList.toggle('an', option.stimmen === t); return b; })));
   const r = el('div'); r.className = 'reihe'; r.style.marginTop = '18px'; r.append(el('button', 'Weiterspielen', menueZu), el('button', 'Von vorn beginnen', () => { menueZu(); neu(); })); teile.push(r); p.replaceChildren(...teile); an($('menue')); hud();
 }
 $('menue').onclick = (e) => { if (e.target === $('menue')) menueZu(); };
@@ -228,7 +235,8 @@ function beginne(stand) { // lädt einen Stand in die laufende Welt
   spiel.lade(stand); const [x, z] = stand.ort || welt.start, B = welt.figuren.bastian.obj; B.position.set(x, hoeheAn(x, z), z); B.rotation.y = 0; gang = null; gewaehlt = null; tascheAuf = false; zuvor = spiel.z.dinge.length; kameraName = 'total'; schwenkZ = 0; Object.assign(zoom, { ziel: 1, neigZ: 0, folgt: false }); welt.zeige(spiel.z.merker); if (stand.spuren) welt.spuren.lade(stand.spuren); else { welt.spuren.lade([]); welt.alteSpuren(); } taschen(); sichere(); hud();
 }
 async function neu() { spiel.neu(); spiel.z.spuren = undefined; beginne(spiel.sichere()); await tue(() => spiel.vorspann()); if (beruehrung || innerWidth < innerHeight) { an($('tipp')); await warte(6); an($('tipp'), false); } }
-function start(weiter) { klang.schalte(option.ton); klang.starte(); an($('titel'), false); if (weiter) { beginne(weiter); if (!weiter.vorspann) tue(() => spiel.vorspann()); } else neu(); }
+const stimmen = () => { klang.stimmlaut(option.stimmen === 'leise' ? 0.45 : 1); if (option.stimmen !== 'aus' && option.ton) klang.vorrat(Object.keys(aufnahmen)); };
+function start(weiter) { klang.schalte(option.ton); klang.starte(); stimmen(); an($('titel'), false); if (weiter) { beginne(weiter); if (!weiter.vorspann) tue(() => spiel.vorspann()); } else neu(); }
 function endeZeigen() {
   const p = $('ende').firstElementChild, a = spiel.z.merker.antwort, l = spiel.logbuch, u = el('ul'), n = Object.keys(daten.verlaeufe).filter((k) => !l.gesehen.includes(k)).length; sichere(); speicher.weg('auto');
   for (const [k, v] of Object.entries(daten.verlaeufe)) { const li = el('li'); if (l.gesehen.includes(k)) { li.append(el('b', v.titel + (k === a ? ' (diesmal)' : '') + ': ')); li.append(v.satz); } else li.textContent = 'Eine Antwort, die Bastian noch nicht gegeben hat'; u.append(li); }
@@ -239,10 +247,12 @@ function endeZeigen() {
 // ---------- Schleife ----------
 let bildMs = 16, pr = 1, knapp = 0;
 function schritt(dt) {
-  ganzeZeit += dt; uhr(dt); if (!welt) return; laufe(dt); for (const [n, f] of Object.entries(welt.figuren)) f.redet += ((redner === n ? 1 : 0) - f.redet) * Math.min(1, dt * 10); welt.st.redet = redner === 'fels';
+  ganzeZeit += dt; uhr(dt); if (!welt) return; laufe(dt); const pegel = redner ? klang.pegel() : null; for (const [n, f] of Object.entries(welt.figuren)) { f.redet += ((redner === n ? 1 : 0) - f.redet) * Math.min(1, dt * 10); f.pegel = redner === n ? pegel : null; } welt.st.redet = redner === 'fels'; welt.st.pegel = pegel;
   welt.bewege(dt); if (gang) { welt.figuren.bastian.obj.updateMatrixWorld(true); welt.figuren.bastian.schritte(tritt); } kamera(dt); if (test) { kam.updateMatrixWorld(); szene.updateMatrixWorld(); } markenZeichnen();
 }
 function groesse() { R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); }
+// Hat die Grafikkarte aufgegeben, geht es nach einem Tipp am letzten Speicherpunkt weiter
+function neustart() { option.einfach = true; speicher.schreib('optionen', option); R.setAnimationLoop(null); an($('titel')); an($('titelknoepfe'), false); const l = $('laden'); an(l); l.replaceChildren(el('span', 'Die Grafik ist ausgestiegen. Dein Spielstand ist noch da. '), el('button', 'Weiterspielen', () => { try { sessionStorage.setItem('insel-weiter', '1'); } catch { /* egal */ } location.reload(); })); }
 let alt = 0;
 function bild(t) {
   const roh = (t - alt) / 1000; alt = t; const dt = Math.min(0.05, Math.max(0, roh)); schritt(dt); R.render(szene, kam);
@@ -251,16 +261,20 @@ function bild(t) {
 
 async function los() {
   await document.fonts?.load('italic 20px "IM Fell"').catch(() => {}); await document.fonts?.load('20px "IM Fell"').catch(() => {});
-  R = new THREE.WebGPURenderer({ canvas: $('bild'), antialias: option.grafik !== 'niedrig', forceWebGL: frage.has('webgl') }); await R.init();
+  if (speicher.lies('heikel')) { option.einfach = true; speicher.weg('heikel'); speicher.schreib('optionen', option); }
+  const einfach = frage.has('webgl') || !!option.einfach; if (option.einfach) document.querySelector('.fuss').textContent += ', einfacher Grafikweg nach einem Aussetzer';
+  R = new THREE.WebGPURenderer({ canvas: $('bild'), antialias: option.grafik !== 'niedrig', forceWebGL: einfach }); await R.init();
   R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.12; R.shadowMap.enabled = option.grafik !== 'niedrig'; R.shadowMap.type = THREE.PCFShadowMap;
   szene = new THREE.Scene(); szene.background = new THREE.Color(0x0b1230); kam = new THREE.PerspectiveCamera(40, 1, 0.1, 400);
   const { hoehe } = await import('./welt/strand.js'); hoeheAn = hoehe; welt = await baueStrand(szene, option.grafik);
   pr = test ? 1 : Math.min(devicePixelRatio || 1, { niedrig: 1.25, mittel: 1.6, hoch: 2.25 }[option.grafik]); groesse(); addEventListener('resize', () => { groesse(); kamera(0, true); });
   spiel = new Spiel(daten, buehne, speicher.lies('logbuch')); klang.schalte(option.ton); kamera(0, true);
-  await R.compileAsync(szene, kam).catch(() => {}); bereit = true;
+  // Auch das übersetzen, was erst später auftaucht, sonst stockt das Bild mitten im Spiel
+  welt.allesZeigen(true); await R.compileAsync(szene, kam).catch(() => {}); R.render(szene, kam); welt.allesZeigen(false); R.render(szene, kam); bereit = true;
+  const verloren = R.onDeviceLost; R.onDeviceLost = (i) => { verloren.call(R, i); if (i.reason !== 'destroyed') neustart(); };
   let auto = speicher.lies('auto'); if (auto?.fertig) auto = null; let direkt = false; try { direkt = sessionStorage.getItem('insel-weiter'); sessionStorage.removeItem('insel-weiter'); } catch { /* egal */ }
   const k = $('titelknoepfe'); if (auto) k.append(el('button', 'Weiterspielen', () => start(auto))); k.append(el('button', 'Neues Spiel', () => start(null))); an($('laden'), false); an(k); if (direkt && auto) start(auto);
   if (!test) R.setAnimationLoop(bild);
-  window.__spiel = { VERSION, schritt, male: () => R.render(szene, kam), ort: bildort, treffer, get zustand() { return spiel.z; }, get logbuch() { return spiel.logbuch; }, get beschaeftigt() { return beschaeftigt; }, info: () => ({ webgpu: !!R.backend.isWebGPUBackend, dreiecke: R.info.render.triangles, aufrufe: R.info.render.drawCalls, baum: welt.dreieckeBaum, ms: bildMs, pr }), bastian: () => welt.figuren.bastian.obj.position.toArray(), klecks: karte.klecksOrt, kam, welt, zoom };
+  window.__spiel = { VERSION, get stimmen() { return gesprochen; }, get pegel() { return klang.pegel(); }, schritt, male: () => R.render(szene, kam), ort: bildort, treffer, get zustand() { return spiel.z; }, get logbuch() { return spiel.logbuch; }, get beschaeftigt() { return beschaeftigt; }, info: () => ({ webgpu: !!R.backend.isWebGPUBackend, dreiecke: R.info.render.triangles, aufrufe: R.info.render.drawCalls, baum: welt.dreieckeBaum, ms: bildMs, pr }), bastian: () => welt.figuren.bastian.obj.position.toArray(), klecks: karte.klecksOrt, kam, welt, zoom };
 }
 los().catch((e) => { console.error(e); fehler(e); });

@@ -1,4 +1,7 @@
 // Spiellogik ohne Grafik. Liest die Daten eines Ortes und spricht über „bühne“ mit Welt und Oberfläche.
+import { gesagt } from './daten/sprechtext.js';
+
+export const NEIN = ['Das passt zusammen wie Möwe und Benimmregeln.', 'Nein. Und das sagt jemand, der Inseln erfindet.', 'Interessante Idee. Schlecht, aber interessant.', 'Das habe ich auf der Akademie anders gelernt.'];
 
 export class Spiel {
   constructor(daten, buehne, logbuch) {
@@ -57,7 +60,7 @@ export class Spiel {
   }
 
   passtNicht() {
-    const s = ['Das passt zusammen wie Möwe und Benimmregeln.', 'Nein. Und das sagt jemand, der Inseln erfindet.', 'Interessante Idee. Schlecht, aber interessant.', 'Das habe ich auf der Akademie anders gelernt.'];
+    const s = NEIN;
     this.nein = ((this.nein ?? -1) + 1) % s.length; return s[this.nein];
   }
 
@@ -76,6 +79,7 @@ export class Spiel {
       const offen = g.wahl.map((w, i) => ({ ...w, k: id + i })).filter((w) => this.gilt(w.wenn) && !(w.einmal && this.z.gefragt.includes(w.k)));
       const w = offen[await this.b.waehle(offen.map((o) => o.text))];
       if (w.einmal) this.z.gefragt.push(w.k);
+      await this.b.sag('bastian', gesagt(w.text));
       for (const [wer, t] of w.zeilen) await this.b.sag(wer, t);
       await this.tue(w.tue);
       if (w.weiter) { await this.gespraech(w.weiter); return; }
