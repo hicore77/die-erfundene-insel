@@ -3,14 +3,21 @@ import * as THREE from 'three';
 import { mat, netz, kasten, kugel, rohr, drehkoerper, textur, modell, schatten, zeit, zufall, klemme, stufe, malen, einstellung } from './grund.js';
 import { pflanzen } from './palmen.js';
 import { baueHimmel, baueMeer } from './wasser.js';
+import { sandStoff, ritzStoff, rillen, Spuren } from './sand.js';
 import { bastian, enno, kuno, fussschatten } from './figuren.js';
 const { positionWorld, positionLocal, uniform, vec2, vec3, float, mix, smoothstep, sin, mx_noise_float, normalize, cameraPosition, color, dot, max, pow, abs, texture, uv } = THREE.TSL;
 
 const ufer = (x, z) => x * 0.55 + z * 0.83 + 3.2;          // > 0 ist Land
 const auf = (x, z) => x * 0.8 - z * 0.6, quer = (x, z) => x * 0.6 + z * 0.8; // Richtung Dorf und quer dazu
+// Sandwälle, die der Wind um Kisten, Pfosten und Steine legt: x, z, Radius, Höhe
+const waelle = [[0.6, -0.9, 0.72, 0.09], [-5, 3.1, 0.55, 0.08], [-1.7, -0.9, 0.5, 0.035], [2.2, -2.3, 0.25, 0.05], [3.2, -2.1, 0.25, 0.05], [8.8, 3.9, 1.0, 0.12], [-7.9, 5.6, 0.8, 0.1], [-3.7, 0.4, 0.6, 0.03], [8.4, 0.9, 0.45, 0.08], [-7.9, 3.4, 0.45, 0.08]];
 export function hoehe(x, z) {
   const d = ufer(x, z), u = auf(x, z), v = quer(x, z);
   let h = d < 0 ? Math.max(-2.4, d * 0.22) : d * 0.075 + 0.12 * Math.sin(x * 0.7 + z * 0.3) * stufe(1, 4, d);
+  const trocken = stufe(0.9, 3.8, d); // flache Wellen im trockenen Sand
+  if (trocken) h += trocken * (0.075 * Math.sin(x * 1.05 + 0.9 * Math.sin(z * 0.7) + 0.5) * Math.sin(z * 0.85 - x * 0.25 + 1) + 0.045 * Math.sin(z * 1.9 + x * 0.8 + Math.sin(x * 0.9)) + 0.03 * Math.sin(x * 2.4 - z * 1.3 + 2));
+  if (d > 0) h = Math.max(h, 0.06 * d); // keine Mulde unter dem Meeresspiegel
+  for (const [a, b, r, t] of waelle) { const q = Math.hypot(x - a, z - b); if (q < r + 0.9) h += t * Math.exp(-(((q - r) / 0.27) ** 2)); }
   const land = stufe(0.1, 2.2, d);
   h += 5.2 * stufe(6.6, 17, u) * land;
   h += (2.7 + 0.5 * Math.sin(x * 1.3) + 0.4 * Math.sin(z * 1.9)) * stufe(1.0, 2.9, Math.abs(v - 1.1)) * stufe(4.9, 8, u) * land;
@@ -31,13 +38,6 @@ export async function baueStrand(szene, guete) {
     for (let i = 0; i < 90; i++) { const x = 172 + r() * 168, y = 172 + r() * 168, q = 1 + r() * r() * 6; g.fillStyle = `rgba(150,145,140,${0.1 + r() * 0.2})`; g.beginPath(); g.arc(x, y, q, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,245,.3)'; g.beginPath(); g.arc(x, y, q, 2.4, 5); g.stroke(); } const rd = g.createRadialGradient(256, 256, 50, 256, 256, 85); rd.addColorStop(0, 'rgba(90,90,110,0)'); rd.addColorStop(1, 'rgba(90,95,120,.4)'); g.fillStyle = rd; g.fillRect(0, 0, 512, 512); g.restore(); });
   const mondN = new THREE.Sprite(new THREE.SpriteMaterial({ map: mondBild, fog: false, depthWrite: false })); mondN.position.copy(mond).normalize().multiplyScalar(150); mondN.scale.setScalar(37); mondN.renderOrder = -2; szene.add(mondN);
 
-  // ---- Kartenrand am Horizont ----
-  const rand = new THREE.Mesh(new THREE.CylinderGeometry(88, 88, 3.6, 64, 1, true, Math.PI * 0.55, Math.PI * 0.95), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, fog: false, color: 0x46536e, map: malen(4096, 80, (g, b, h) => {
-    g.scale(1, 0.5); h = 160; g.fillStyle = '#ead9ae'; g.fillRect(0, 0, b, h); const n = 96, s = b / n; for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? '#1d1a18' : '#fff6da'; g.fillRect(i * s, h - 46, s, 24); }
-    g.strokeStyle = '#1d1a18'; g.lineWidth = 3; g.strokeRect(-9, h - 46, b + 18, 24); g.beginPath(); g.moveTo(0, h - 14); g.lineTo(b, h - 14); g.stroke();
-    g.fillStyle = '#3a2d1e'; g.font = 'italic 54px "IM Fell", serif'; const w = ['ungefähr 12°', 'so in etwa 13°', '14° oder mehr', 'hier ist Schluss', 'bitte wenden', '15°, glaube ich']; for (let i = 0; i < 18; i++) { g.save(); g.translate((i + 0.2) * b / 18, 78); g.scale(0.55, 1); g.fillText(w[i % 6], 0, 0); g.restore(); }
-  }) })); rand.position.y = 1.5; rand.scale.x = -1; szene.add(rand);
-
   // ---- Licht ----
   szene.fog = new THREE.Fog(0x2a4064, 26, 150);
   szene.add(new THREE.HemisphereLight(0x6f92dc, 0x2a261f, niedrig ? 1.0 : 0.6));
@@ -46,19 +46,14 @@ export async function baueStrand(szene, guete) {
   const vorn = new THREE.DirectionalLight(0xffc79a, 1.0); vorn.position.set(5, 7, 14); szene.add(vorn);
 
   // ---- Boden ----
-  const bg = new THREE.PlaneGeometry(64, 52, 190, 150).rotateX(-Math.PI / 2); bg.translate(2, 0, -4);
+  const bg = new THREE.PlaneGeometry(64, 52, niedrig ? 190 : 270, niedrig ? 150 : 220).rotateX(-Math.PI / 2); bg.translate(2, 0, -4);
   const bp = bg.attributes.position; for (let i = 0; i < bp.count; i++) bp.setY(i, hoehe(bp.getX(i), bp.getZ(i))); bg.computeVertexNormals();
-  const bm = mat({ roughness: 0.95 }); {
-    const p = positionWorld, d = p.x.mul(0.55).add(p.z.mul(0.83)).add(3.2), n = mx_noise_float(p.xz.mul(0.5)), steil = float(1).sub(THREE.TSL.normalWorldGeometry.y);
-    const fleck = texture(sand, p.xz.mul(0.09)).r.mul(0.5).add(0.72), s = texture(sand, p.xz.mul(1.15)).rgb.mul(vec3(0.52, 0.43, 0.33)).mul(fleck), kl = texture(klippe, vec2(p.x.add(p.z).mul(0.16), p.y.mul(0.2))).rgb.mul(vec3(0.95, 0.82, 0.68)), gras = texture(sand, p.xz.mul(0.4)).rgb.mul(vec3(0.33, 0.48, 0.2));
-    const nass = smoothstep(1.3, 0.1, d.add(sin(p.x.mul(0.9).add(p.z.mul(0.5))).mul(0.25))), gruen = smoothstep(1.3, 2.4, p.y.add(n.mul(0.7)));
-    bm.colorNode = mix(mix(s.mul(mix(float(1), float(0.5), nass)), gras, gruen), kl, smoothstep(0.17, 0.34, steil)); bm.roughnessNode = mix(float(0.95), float(0.22), nass);
-    if (!niedrig) bm.normalNode = THREE.TSL.bumpMap(texture(sand, p.xz.mul(1.15)).r.mul(0.6).add(sin(p.x.mul(7).add(p.z.mul(19)).add(n.mul(5))).mul(0.5).mul(smoothstep(1.5, 4, d)).mul(n.mul(0.5).add(0.5)).mul(0.9)).mul(mix(float(1), float(0.25), nass)), float(1.6));
-  }
+  const bm = sandStoff(sand, klippe, niedrig);
   const boden = new THREE.Mesh(bg, bm); boden.receiveShadow = true; szene.add(boden);
   const auflegen = (b, t, map, x, z, dreh, deck = 1) => { const g = new THREE.PlaneGeometry(b, t, 14, 14).rotateX(-Math.PI / 2).rotateY(dreh), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + x, hoehe(p.getX(i) + x, p.getZ(i) + z) + 0.025, p.getZ(i) + z); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat({ map, transparent: true, opacity: deck, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.receiveShadow = true; m.raycast = () => {}; szene.add(m); return m; };
-  // Windrose im Sand
-  auflegen(4.4, 4.4, malen(512, 512, (g) => { g.translate(256, 256); g.strokeStyle = g.fillStyle = '#3b2a1c'; g.lineWidth = 5; [232, 214, 120].forEach((r) => { g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); }); for (let i = 0; i < 16; i++) { g.save(); g.rotate(i * Math.PI / 8); const l = i % 4 === 0 ? 205 : i % 2 === 0 ? 150 : 100; g.beginPath(); g.moveTo(0, -l); g.lineTo(l * 0.13, -l * 0.18); g.lineTo(0, 0); g.fill(); g.beginPath(); g.moveTo(0, -l); g.lineTo(-l * 0.13, -l * 0.18); g.lineTo(0, 0); g.closePath(); g.stroke(); g.restore(); } }), -0.6, 4.2, 0.35, 0.62);
+  // Windrose, mit dem Stock in den Sand geritzt
+  { const dreh = 0.35, m = auflegen(4.6, 4.6, null, -0.6, 4.2, dreh); m.material = ritzStoff(rillen(niedrig ? 512 : 1024, (g, n) => { g.scale(n / 512, n / 512); g.translate(256, 256); g.strokeStyle = '#fff'; g.lineCap = 'round'; g.lineWidth = 6; [228, 122].forEach((r) => { g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); }); for (let i = 0; i < 8; i++) { g.save(); g.rotate(i * Math.PI / 4); const l = i % 2 ? 150 : 206; g.beginPath(); g.moveTo(0, -l); g.lineTo(l * 0.14, -l * 0.2); g.lineTo(0, 0); g.lineTo(-l * 0.14, -l * 0.2); g.closePath(); g.stroke(); g.restore(); } g.font = '40px "IM Fell", serif'; g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText('N', 34, -168); }), THREE.TSL.vec2(Math.cos(dreh), Math.sin(dreh)), 1.5, 1, -1); }
+  const spuren = new Spuren(szene, hoehe, niedrig ? 260 : 800);
   // Gestrichelter Weg wie auf der Karte
   const strich = malen(64, 32, (g) => { g.fillStyle = '#8e2b22'; g.beginPath(); g.roundRect(4, 7, 56, 18, 8); g.fill(); });
   const weg = new THREE.CatmullRomCurve3([[1.3, 3], [3, 1.4], [4.4, -1], [5.8, -3], [7.6, -4.6], [9.6, -6.2], [11.6, -7.8]].map(([x, z]) => new THREE.Vector3(x, 0, z)));
@@ -71,7 +66,7 @@ export async function baueStrand(szene, guete) {
   const fertig = (g) => schatten(g);
   const lichter = [];
   const laterne = (x, y, z, staerke = 9) => { const g = G(netz(kasten(0.2, 0.05, 0.2), eisen, 0, 0.17, 0), netz(kasten(0.2, 0.04, 0.2), eisen, 0, -0.15, 0), netz(new THREE.ConeGeometry(0.17, 0.14, 4), eisen, 0, 0.26, 0, 0, Math.PI / 4)); const k = netz(kasten(0.15, 0.27, 0.15), new THREE.MeshBasicMaterial({ color: 0xffd58a, fog: false })); [-1, 1].forEach((a) => [-1, 1].forEach((b) => g.add(netz(kasten(0.02, 0.3, 0.02), eisen, a * 0.085, 0, b * 0.085)))); g.add(k); const l = new THREE.PointLight(0xffa850, staerke, 11, 1.7); l.position.y = 0.02; g.add(l); lichter.push([l, staerke]); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: schein, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); s.scale.setScalar(2.1); g.add(s); g.position.set(x, y, z); return g; };
-  const schein = malen(128, 128, (g) => { const v = g.createRadialGradient(64, 64, 2, 64, 64, 64); v.addColorStop(0, 'rgba(255,190,100,.6)'); v.addColorStop(0.3, 'rgba(255,150,60,.2)'); v.addColorStop(1, 'rgba(255,120,30,0)'); g.fillStyle = v; g.fillRect(0, 0, 128, 128); });
+  const schein = malen(128, 128, (g) => { const v = g.createRadialGradient(64, 64, 2, 64, 64, 64); for (let i = 0; i <= 10; i++) v.addColorStop(i / 10, `rgba(255,${190 - i * 6},${100 - i * 5},${(0.6 * Math.pow(1 - i / 10, 3.2)).toFixed(3)})`); g.fillStyle = v; g.fillRect(0, 0, 128, 128); });
 
   // Steg = Maßstabsbalken
   const steg = G(); { const hell = mat({ map: bretter, color: 0xffffff }), schw = mat({ map: bretter, color: 0x23242c });
@@ -96,9 +91,9 @@ export async function baueStrand(szene, guete) {
     schwing = G(netz(drehkoerper([[0, 0], [0.09, -0.02], [0.16, -0.1], [0.19, -0.3], [0.24, -0.44], [0.3, -0.5], [0.27, -0.5], [0, -0.42]]), messing), netz(kugel(0.06), eisen, 0, -0.52, 0), netz(rohr(0.012, 0.012, 0.35, 6), mat({ color: 0xd8c9a4 }), 0, -0.72, 0)); schwing.position.y = 1.9; glocke.add(schwing); setze(glocke, 2.7, -2.2, -0.2); fertig(glocke); }
 
   // Proviantkiste mit Zwieback
-  const kiste = G(); { const auf_ = malen(256, 128, (g) => { g.fillStyle = '#c9a877'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#2b1c10'; g.textAlign = 'center'; g.font = '34px "IM Fell", serif'; g.fillText('Verpflegung', 128, 58); g.font = 'italic 26px "IM Fell", serif'; g.fillText('erste Klasse', 128, 94); });
+  const kiste = G(), kekse = G(); { const auf_ = malen(256, 128, (g) => { g.fillStyle = '#c9a877'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#2b1c10'; g.textAlign = 'center'; g.font = '34px "IM Fell", serif'; g.fillText('Verpflegung', 128, 58); g.font = 'italic 26px "IM Fell", serif'; g.fillText('erste Klasse', 128, 94); });
     kiste.add(netz(kasten(0.95, 0.55, 0.65), holz, 0, 0.27, 0), netz(kasten(0.6, 0.3, 0.02), mat({ map: auf_ }), 0, 0.29, 0.335), netz(kasten(0.99, 0.07, 0.69), dunkel, 0.1, 0.62, -0.18, -0.5, 0.1, 0)); [-1, 1].forEach((s) => kiste.add(netz(kasten(0.08, 0.57, 0.69), dunkel, s * 0.45, 0.28, 0)));
-    for (let i = 0; i < 3; i++) kiste.add(netz(kasten(0.2, 0.05, 0.15), mat({ color: 0xe0b878 }), -0.2 + i * 0.2, 0.57, 0.22, 0.2, i, 0)); setze(kiste, 0.6, -0.9, 0.3, -0.05); fertig(kiste); }
+    for (let i = 0; i < 3; i++) kekse.add(netz(kasten(0.2, 0.05, 0.15), mat({ color: 0xe0b878 }), -0.2 + i * 0.2, 0.57, 0.22, 0.2, i, 0)); kiste.add(kekse); setze(kiste, 0.6, -0.9, 0.3, 0.03); fertig(kiste); }
 
   // Regentonne
   const tonne = G(); { tonne.add(netz(drehkoerper([[0, 0], [0.33, 0], [0.42, 0.45], [0.34, 0.92], [0.29, 0.92], [0.29, 0.8], [0, 0.8]]), holz)); [0.16, 0.46, 0.76].forEach((y) => tonne.add(netz(new THREE.TorusGeometry(y === 0.46 ? 0.42 : 0.385, 0.02, 8, 28), eisen, 0, y, 0, Math.PI / 2))); const w = netz(new THREE.CircleGeometry(0.29, 24).rotateX(-Math.PI / 2), mat({ color: 0x2a5068, roughness: 0.08, metalness: 0.3 }), 0, 0.84, 0); tonne.add(w); setze(tonne, -5.0, 3.1, 0, -0.04); fertig(tonne); }
@@ -175,6 +170,8 @@ export async function baueStrand(szene, guete) {
     const o = zustand === 'denkmal' ? denkmalOrt : felsOrt; fels.position.set(o.x, hoehe(o.x, o.z) - 0.1 + (zustand === 'denkmal' ? 0.1 : 0), o.z); if (zustand === 'denkmal') fels.scale.setScalar(0.8); fels.rotation.y = -0.35; gepaeck.position.set(felsOrt.x, hoehe(felsOrt.x, felsOrt.z + 1.6), felsOrt.z);
     balken.rotation.z = m.wegFrei ? -1.25 : 0; st.felsWeg = m.felsWeg; st.wegFrei = m.wegFrei;
   }
+  // Was Bastian eingesteckt hat, liegt nicht mehr am Strand. daliegt(id) kommt aus den Regeln.
+  function aufraeumen(daliegt, m) { kartenrohr.visible = daliegt('kartenrohr'); kekse.visible = !m.zwiebackGenommen; }
   const nebelpuff = new THREE.InstancedMesh(kugel(0.5, 12), new THREE.MeshBasicMaterial({ color: 0xc9d2e6, transparent: true, opacity: 0.55, depthWrite: false }), 16); nebelpuff.visible = false; nebelpuff.frustumCulled = false; nebelpuff.raycast = () => {}; szene.add(nebelpuff); let puffT = 9; const puffO = new THREE.Vector3();
   const puff = (x, y, z) => { puffO.set(x, y, z); puffT = 0; nebelpuff.visible = true; };
 
@@ -206,6 +203,12 @@ export async function baueStrand(szene, guete) {
   // Kameraeinstellungen: Ort, Blickpunkt, Öffnung
   const kameras = { total: [[-0.3, 3.7, 13.2], [0.55, 1.35, -1.2], 40], ankunft: [[2.6, 1.9, 7.4], [-0.6, 1.25, 0.2], 40], enno: [[-0.9, 1.95, 4.0], [-3.2, 1.55, 0.5], 40], kuno: [[3.3, 2.25, 3.9], [6.3, 1.9, -0.8], 36], fels: [[2.4, 2.6, 4.2], [5.4, 1.35, -2.4], 42] };
   zeige({ szene: '' });
-  return { boden, ziele, figuren, fels, st, zeige, szeneSpiel, bewege, hindernisse, erlaubt, kameras, laeute: () => { glockeT = 0; }, dreieckeBaum, start: [-1.3, 2.4] };
+  // Spuren, die schon da sind: Bastians Weg vom Wrack hierher und Ennos gleichmäßige Messrunde
+  function alteSpuren() {
+    const pfad = (punkte, schritt, breit, wackel, samen) => { const r = zufall(samen), k = new THREE.CatmullRomCurve3(punkte.map(([x, z]) => new THREE.Vector3(x, 0, z))), n = Math.floor(k.getLength() / schritt); for (let i = 0; i <= n; i++) { const p = k.getPointAt(i / n), t = k.getTangentAt(i / n), s = i % 2 ? 1 : -1, w = Math.atan2(t.x, t.z) + (r() - 0.5) * wackel; spuren.tritt(p.x + t.z * s * breit + (r() - 0.5) * wackel * 0.3, p.z - t.x * s * breit + (r() - 0.5) * wackel * 0.3, w + s * 0.12, s > 0); } };
+    pfad([[-0.9, -1.9], [-0.7, -0.6], [-0.1, 0.5], [-0.9, 1.4], [-1.3, 2.3]], 0.5, 0.1, 0.5, 3); pfad([[4.4, 3.0], [1.6, 2.0], [-0.9, 0.6], [-3.4, 0.7]], 0.62, 0.09, 0.03, 4); pfad([[-3.9, 1.0], [-5.6, 2.1], [-6.4, 4.4], [-4.6, 6.4]], 0.62, 0.09, 0.03, 5);
+  }
+
+  return { boden, spuren, alteSpuren, ziele, figuren, fels, st, zeige, aufraeumen, daliegend: (id) => ({ kartenrohr, kekse })[id].visible, szeneSpiel, bewege, hindernisse, erlaubt, kameras, laeute: () => { glockeT = 0; }, dreieckeBaum, start: [-1.3, 2.4] };
 }
 const perle = new THREE.MeshStandardMaterial({ color: 0xf2d8c8, roughness: 0.4 }), messingMuschel = new THREE.MeshStandardMaterial({ color: 0xd99a80, roughness: 0.5 });

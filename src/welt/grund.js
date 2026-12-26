@@ -38,3 +38,8 @@ export function zufall(s) { return () => ((s = (s * 16807) % 2147483647) / 21474
 export const klemme = (v, a, b) => Math.min(b, Math.max(a, v));
 export const stufe = (a, b, v) => { const t = klemme((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export function malen(b, h, f) { const c = document.createElement('canvas'); c.width = b; c.height = h; f(c.getContext('2d'), b, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
+
+// Bild aus Zahlen (0 bis 1), auf Wunsch kachelbar
+export function daten(n, m, f, kachel = true) { const d = new Uint8Array(n * m * 4); for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) { const c = f(x / n, y / m), i = (y * n + x) * 4; for (let k = 0; k < 4; k++) d[i + k] = klemme(c[k] ?? (k === 3 ? 1 : 0), 0, 1) * 255; } const t = new THREE.DataTexture(d, n, m); if (kachel) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t; }
+// Weiches kachelbares Rauschen mit n Zellen je Kante, liefert 0 bis 1
+export function rauschen(r, n) { const d = Array.from({ length: n * n }, () => r()), g = (x) => x * x * (3 - 2 * x), q = (a, b) => d[(((b % n) + n) % n) * n + (((a % n) + n) % n)]; return (x, y) => { const X = x * n, Y = y * n, i = Math.floor(X), j = Math.floor(Y), u = g(X - i), v = g(Y - j); return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; }; }

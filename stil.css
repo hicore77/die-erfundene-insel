@@ -22,12 +22,21 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 #marken i { position: fixed; transform: translate(-50%, -50%); pointer-events: none; font: italic 17px/1 "IM Fell", serif; color: #fff3d0; text-shadow: 0 1px 3px #000, 0 0 8px #000; white-space: nowrap; }
 #marken i::before { content: ""; display: block; width: 13px; height: 13px; margin: 0 auto 4px; border: 2px solid var(--gold); transform: rotate(45deg); background: rgba(142, 43, 34, .85); }
 
-#tasche { position: fixed; bottom: calc(12px + var(--u)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); }
-#tasche button { display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; background: rgba(240, 226, 189, .95); white-space: nowrap; }
-#tasche button.gewaehlt { background: var(--gold); box-shadow: 0 0 0 3px var(--rot); }
-#tasche svg { width: 34px; height: 34px; }
-#tasche .was { position: absolute; bottom: calc(100% + 9px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; white-space: nowrap; font: italic 19px "IM Fell", serif; text-shadow: 0 1px 3px #000, 0 0 8px #000; }
-#tasche .was button { font: 500 17px "Alegreya Sans", sans-serif; padding: 4px 12px; }
+#k-tasche { position: fixed; right: calc(14px + var(--r)); bottom: calc(14px + var(--u)); width: 76px; height: 76px; padding: 7px; border-radius: 50%; background: rgba(240, 226, 189, .94); box-shadow: 0 4px 14px rgba(0, 0, 0, .45); }
+#k-tasche svg { width: 100%; height: 100%; display: block; }
+#k-tasche.offen { background: var(--gold); }
+#k-tasche b { position: absolute; top: -3px; left: -3px; min-width: 26px; height: 26px; border-radius: 13px; background: var(--rot); color: #fff3d0; font: 700 16px/26px "Alegreya Sans", sans-serif; }
+#k-tasche i { position: absolute; right: -4px; top: -20px; width: 42px; height: 42px; padding: 3px; border-radius: 50%; background: var(--gold); border: 2px solid var(--rot); }
+#k-tasche.neu { animation: huepf .7s ease-out; }
+@keyframes huepf { 25% { transform: scale(1.25) rotate(-8deg); } 55% { transform: scale(.94) rotate(5deg); } }
+#tasche { position: fixed; right: calc(14px + var(--r)); bottom: calc(102px + var(--u)); max-width: calc(100vw - 28px); padding: 14px; background: rgba(240, 226, 189, .96); color: var(--tinte); border: 1.5px solid var(--tinte); border-radius: 6px; box-shadow: 0 8px 26px rgba(0, 0, 0, .5); }
+#tasche .dinge { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+#tasche .dinge button { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 104px; padding: 8px 4px 6px; background: #fbf1d2; font-size: 15px; line-height: 1.15; }
+#tasche .dinge svg { width: 62px; height: 62px; }
+#tasche .dinge button.gewaehlt { background: var(--gold); box-shadow: 0 0 0 3px var(--rot); }
+#tasche .was { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-height: 44px; font: italic 18px/1.15 "IM Fell", serif; }
+#tasche .was button { font: 500 16px "Alegreya Sans", sans-serif; padding: 4px 12px; }
+#tasche .dinge:not(:empty) + .was { margin-top: 8px; }
 
 #tipp { position: fixed; left: 50%; bottom: calc(96px + var(--u)); transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100vw - 28px); font: italic 21px "IM Fell", serif; text-shadow: 0 1px 3px #000, 0 0 10px #000; pointer-events: none; }
 #rede { position: fixed; left: 50%; bottom: calc(26px + var(--u)); transform: translateX(-50%); width: min(760px, calc(100vw - 28px)); padding: 13px 20px 12px; background: rgba(9, 12, 32, .84); border: 1px solid rgba(240, 226, 189, .35); border-radius: 4px; cursor: pointer; }
@@ -63,8 +72,8 @@ h1 { font: 400 clamp(52px, 11vw, 124px)/.95 "IM Fell", serif; margin: 0; color: 
 @media (max-width: 560px) {
   #rede p { font-size: 20px; } #wahl button { font-size: 18px; }
   #oben { left: calc(12px + var(--l)); justify-content: flex-end; } #oben button { padding: 8px 12px; }
-  #tasche button { padding: 5px 9px 5px 5px; font-size: 16px; gap: 5px; } #tasche svg { width: 28px; height: 28px; }
+  #tasche .dinge button { width: 92px; font-size: 14px; }
   .papier { padding: 22px 20px; }
 }
-@media (max-height: 460px) { #rede { bottom: calc(8px + var(--u)); padding: 8px 16px; } #rede p { font-size: 19px; } #wahl { bottom: calc(8px + var(--u)); gap: 4px; } #wahl button { font-size: 17px; padding: 5px 14px; min-height: 38px; } .kartenrahmen { width: min(96vw, calc((100vh - 125px) * 1.4286)); } #kartenblick { gap: 6px; padding: 6px; } h1 { font-size: 60px; } .unter { margin-bottom: 14px; } .fuss { margin-top: 10px; } }
+@media (max-height: 460px) { #k-tasche { width: 64px; height: 64px; } #tasche { bottom: calc(14px + var(--u)); right: calc(92px + var(--r)); padding: 9px; } #tasche .dinge button { width: 84px; padding: 5px 2px 4px; font-size: 13px; } #tasche .dinge svg { width: 46px; height: 46px; } #rede { bottom: calc(8px + var(--u)); padding: 8px 16px; } #rede p { font-size: 19px; } #wahl { bottom: calc(8px + var(--u)); gap: 4px; } #wahl button { font-size: 17px; padding: 5px 14px; min-height: 38px; } .kartenrahmen { width: min(96vw, calc((100vh - 125px) * 1.4286)); } #kartenblick { gap: 6px; padding: 6px; } h1 { font-size: 60px; } .unter { margin-bottom: 14px; } .fuss { margin-top: 10px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

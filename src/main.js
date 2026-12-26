@@ -8,7 +8,7 @@ import * as karte from './karte.js';
 import { baueStrand } from './welt/strand.js';
 
 const $ = (id) => document.getElementById(id), an = (e, x = true) => { e.hidden = !x; };
-const VERSION = '0.2.0', frage = new URLSearchParams(location.search), test = frage.has('test');
+const VERSION = '0.3.0', frage = new URLSearchParams(location.search), test = frage.has('test');
 const beruehrung = matchMedia('(pointer: coarse)').matches, klein = Math.min(screen.width, screen.height) < 600;
 const option = { grafik: beruehrung && klein ? 'niedrig' : 'mittel', ton: true, ...(speicher.lies('optionen') || {}) };
 if (['niedrig', 'mittel', 'hoch'].includes(frage.get('grafik'))) option.grafik = frage.get('grafik');
@@ -25,6 +25,12 @@ function uhr(dt) { for (const w of [...warten]) { w.s -= dt; w.f?.(Math.min(1, 1
 // ---------- Kamera ----------
 const kz = { ort: new THREE.Vector3(), blick: new THREE.Vector3(), w: 40 }, ki = { ort: new THREE.Vector3(), blick: new THREE.Vector3(), w: 40 };
 let kameraName = 'total', schwenk = 0, schwenkZ = 0;
+// Zoom: Die Kamera fährt auf einen Punkt der Welt zu, der dabei an seiner Stelle im Bild bleibt. 1 = Übersicht
+const zoom = { z: 1, ziel: 1, punkt: new THREE.Vector3(0, 1, 0), neig: 0, neigZ: 0 }, ZOOM = [0.75, 3.2];
+function zoomAuf(z, x, y) { // x, y: Bildpunkt, auf den gezoomt wird
+  z = Math.max(ZOOM[0], Math.min(ZOOM[1], z)); if (x != null && z > zoom.ziel) { const p = weltPunkt(x, y); if (zoom.ziel < 1.05) zoom.punkt.copy(p); else zoom.punkt.lerp(p, Math.min(1, (z - zoom.ziel) * 0.9)); }
+  zoom.ziel = z; if (z <= 1) zoom.neigZ = 0;
+}
 function kameraZiel() {
   const [o, b, w] = welt.kameras[kameraName], a = innerWidth / innerHeight; kz.ort.set(...o); kz.blick.set(...b); kz.w = w;
   const eng = Math.max(0, 1.45 - a);
@@ -34,14 +40,22 @@ function kameraZiel() {
     const d = kz.blick.clone().sub(kz.ort).applyAxisAngle(new THREE.Vector3(0, 1, 0), -schwenk); kz.blick.copy(kz.ort).add(d);
   } else { kz.w = w + Math.min(eng, 1) * 17; const d = kz.ort.clone().sub(kz.blick); kz.ort.copy(kz.blick).addScaledVector(d, 1 + Math.min(eng, 1) * 0.28); }
 }
+const zw = new THREE.Vector3(); let zoomt = 0; // solange gezoomt wird, folgt die Kamera sofort
+function zoome(dt) { // rückt das Kameraziel heran, folgt Bastian beim Laufen und bleibt über dem Sand
+  const k = Math.min(1, dt * 12), z = zoom, nur = kameraName === 'total'; z.z += (z.ziel - z.z) * k; z.neig += (z.neigZ - z.neig) * k; if (!nur || Math.abs(z.z - 1) < 0.002) return;
+  if (gang && z.ziel > 1.1) { const b = welt.figuren.bastian.obj.position; z.punkt.lerp(zw.set(b.x, b.y + 1.1, b.z), 1 - Math.exp(-dt * 1.8)); }
+  const mitte = z.z < 1 ? kz.blick : z.punkt; zw.copy(mitte).sub(kz.ort).multiplyScalar(1 - 1 / z.z); if (gang || z.folgt) { z.folgt = z.ziel > 1.1; } kz.ort.add(zw); kz.blick.add(zw);
+  if (z.folgt && z.z > 1) { const q = Math.min(1, z.z - 1); zw.copy(z.punkt).sub(kz.ort).setLength(kz.blick.distanceTo(kz.ort)).add(kz.ort); kz.blick.lerp(zw, q * 0.85); }
+  kz.blick.y += z.neig * kz.blick.distanceTo(kz.ort); const boden = hoeheAn(kz.ort.x, kz.ort.z) + 0.75; if (kz.ort.y < boden) { kz.blick.y += (boden - kz.ort.y) * 0.4; kz.ort.y = boden; }
+}
 function kamera(dt, sofort) {
-  schwenk += (schwenkZ - schwenk) * Math.min(1, dt * 8); kameraZiel();
-  const k = sofort ? 1 : 1 - Math.exp(-dt * 3.4); ki.ort.lerp(kz.ort, k); ki.blick.lerp(kz.blick, k); ki.w += (kz.w - ki.w) * k;
+  schwenk += (schwenkZ - schwenk) * Math.min(1, dt * 8); kameraZiel(); zoome(dt);
+  const k = sofort ? 1 : 1 - Math.exp(-dt * (zoomt > ganzeZeit ? 14 : 3.4)); ki.ort.lerp(kz.ort, k); ki.blick.lerp(kz.blick, k); ki.w += (kz.w - ki.w) * k;
   kam.position.copy(ki.ort); kam.position.x += Math.sin(ganzeZeit * 0.23) * 0.05; kam.position.y += Math.sin(ganzeZeit * 0.31) * 0.03; kam.fov = ki.w; kam.aspect = innerWidth / innerHeight; kam.updateProjectionMatrix(); kam.lookAt(ki.blick);
 }
 
 // ---------- Laufen ----------
-let gang = null, schrittT = 0;
+let gang = null; const tritt = (...t) => { welt.spuren.tritt(...t); klang.spiel('schritt'); };
 function gehe(x, z, blick) { return new Promise((ok) => { gang?.ok(false); gang = { x, z, blick, ok, t: 0 }; }); }
 function drehe(o, x, z, dt, tempo = 9) { let d = Math.atan2(x - o.position.x, z - o.position.z) - o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.rotation.y += d * Math.min(1, dt * tempo); return Math.abs(d); }
 let hoeheAn;
@@ -57,7 +71,6 @@ function laufe(dt) {
   const v = Math.min(d, dt * B.tempo); let x = o.position.x + dx / d * v, z = o.position.z + dz / d * v;
   for (const [hx, hz, r] of welt.hindernisse()) { const ex = x - hx, ez = z - hz, e = Math.hypot(ex, ez); if (e < r && Math.hypot(g.x - hx, g.z - hz) > r - 0.02) { const s = Math.sign(ex * dz - ez * dx) || 1, q = v * 0.9; x = hx + ex / (e || 1) * r + (-ez * -s) / (e || 1) * q; z = hz + ez / (e || 1) * r + (ex * -s) / (e || 1) * q; } }
   drehe(o, x + (x - o.position.x) * 20, z + (z - o.position.z) * 20, dt); o.position.set(x, hoeheAn(x, z), z); B.geht = Math.min(1, B.geht + dt * 7);
-  schrittT += dt; if (schrittT > 0.6 / B.tempo) { schrittT = 0; klang.spiel('schritt'); }
 }
 
 // ---------- Bühne: das, was die Logik auslöst ----------
@@ -70,7 +83,7 @@ const buehne = {
   waehle(texte) { return new Promise((ok) => { const w = $('wahl'); w.replaceChildren(...texte.map((t, i) => el('button', t, (e) => { e.stopPropagation(); an(w, false); ok(i); }))); an(w); hud(); }); },
   geaendert() { taschen(); },
   async szene(n) { if (n !== 'schranke') klang.spiel('puff'); await welt.szeneSpiel(n, lauf); welt.zeige(spiel.z.merker.szene ? { ...spiel.z.merker, felsWeg: spiel.z.merker.felsWeg || n === 'abreise' || n === 'radiert', wegFrei: spiel.z.merker.wegFrei || n === 'schranke' } : { szene: '', felsWeg: n === 'radiert' }); },
-  async kamera(n) { kameraName = n && welt.kameras[n] ? n : 'total'; schwenkZ = 0; if (n) await warte(0.45); },
+  async kamera(n) { kameraName = n && welt.kameras[n] ? n : 'total'; schwenkZ = 0; zoom.neigZ = 0; if (n) await warte(0.45); },
   async klang(n) { klang.spiel(n); if (n === 'glocke') { welt.laeute(); await warte(0.7); } },
   karte: (modus) => karteAuf(modus),
   async ende() { await gehe(...(welt.st.wegFrei ? [5.4, -2.4] : [4.6, -1])); endeZeigen(); }
@@ -81,7 +94,7 @@ async function tue(f) { // führt eine Handlung aus und speichert danach
   try { await f(); } catch (e) { console.error(e); fehler(e); }
   redner = null; an($('rede'), false); an($('wahl'), false); beschaeftigt = false; kameraName = 'total'; sichere(); hud();
 }
-const sichere = () => { if (!spiel.z.fertig) speicher.schreib('auto', { ...spiel.sichere(), ort: [welt.figuren.bastian.obj.position.x, welt.figuren.bastian.obj.position.z], zeit: Date.now() }); speicher.schreib('logbuch', spiel.logbuch); };
+const sichere = () => { if (!spiel.z.fertig) speicher.schreib('auto', { ...spiel.sichere(), ort: [welt.figuren.bastian.obj.position.x, welt.figuren.bastian.obj.position.z], spuren: welt.spuren.sichere(), zeit: Date.now() }); speicher.schreib('logbuch', spiel.logbuch); };
 function fehler(e) { an($('laden')); $('laden').textContent = 'Hier ist etwas schiefgegangen: ' + e.message; }
 
 async function handle(id, was) {
@@ -89,24 +102,31 @@ async function handle(id, was) {
     const z = welt.ziele[id], ort = new THREE.Vector3(); z.netz.getWorldPosition(ort);
     if (!(z.weit && was === 'ansehen')) await gehe(...z.steh, ort);
     const B = welt.figuren.bastian.obj.position, F = welt.figuren[id]; if (F && id === 'enno') await Promise.race([lauf(0.5, () => drehe(F.obj, B.x, B.z, 0.03, 8)), warte(0.5)]);
-    gewaehlt = null; taschen(); await spiel.aktion(id, was);
+    gewaehlt = null; tascheAuf = false; taschen(); await spiel.aktion(id, was);
   });
 }
 
 // ---------- Oberfläche ----------
-const bilder = {
-  karte: '<path d="M4 9l9-3 8 3 9-3v20l-9 3-8-3-9 3z" fill="#f7ebc8" stroke="#241a14" stroke-width="1.8"/><path d="M13 6v20M21 9v20" stroke="#241a14" stroke-width="1.2"/><circle cx="24.5" cy="17" r="3" fill="#0c0d15"/><path d="M7 21q4-7 11-4" stroke="#8e2b22" stroke-width="1.8" stroke-dasharray="3 2" fill="none"/>',
-  zwieback: '<rect x="5" y="9" width="24" height="17" rx="3" fill="#dba963" stroke="#241a14" stroke-width="1.8"/><path d="M9 14h16M9 18h16M9 22h16" stroke="#8a5a28" stroke-width="1.6" stroke-dasharray="1.5 3.5" stroke-linecap="round"/>',
-  brot: '<circle cx="17" cy="18" r="11" fill="#ead2a2" stroke="#241a14" stroke-width="1.8"/><path d="M11 14q4-4 9-2M12 23q6 3 11-2" stroke="#a17c48" stroke-width="1.6" fill="none"/>'
+const bilder = { // kleine Zeichnungen für den Tascheninhalt, 64 mal 64
+  karte: '<path d="M10 15q9-5 17-1t17-1 12-1v33q-7-2-13 1t-16 0-17 2z" fill="#f1dfae" stroke="#3a2614" stroke-width="2" stroke-linejoin="round"/><path d="M27 14v33M43 13v34" stroke="#b89a62" stroke-width="1.4"/><path d="M17 27q3-7 11-6t13 0 9 7-5 10-15 3-13-14z" fill="#c9d3a0" stroke="#3a2614" stroke-width="1.5"/><path d="M22 34q5-7 11-3t8-3" fill="none" stroke="#a8322a" stroke-width="2" stroke-dasharray="3.4 2.4" stroke-linecap="round"/><path d="M42 25l4 4m0-4l-4 4" stroke="#a8322a" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="33" cy="26" rx="3.4" ry="2.8" fill="#10111c"/><path d="M5 11q0-3 4-3h3v42q0 4-3 4t-4-4z" fill="#dcc58c" stroke="#3a2614" stroke-width="2"/><path d="M53 9h2q4 0 4 4v36q0 4-3 4t-3-3z" fill="#dcc58c" stroke="#3a2614" stroke-width="2"/>',
+  zwieback: '<ellipse cx="33" cy="51" rx="23" ry="5" fill="#000" opacity=".16"/><path d="M8 27q0-9 9-9h30q9 0 9 9v12q0 9-9 9H17q-9 0-9-9z" fill="#a5662a" stroke="#4a2a10" stroke-width="2"/><path d="M8 24q0-9 9-9h30q9 0 9 9v9q0 9-9 9H17q-9 0-9-9z" fill="#e2ab5e" stroke="#4a2a10" stroke-width="2"/><path d="M13 23q0-4 5-4h26" stroke="#f7d79a" stroke-width="3" fill="none" stroke-linecap="round"/><g fill="#8a5220"><circle cx="19" cy="25" r="1.8"/><circle cx="28" cy="25" r="1.8"/><circle cx="37" cy="25" r="1.8"/><circle cx="46" cy="25" r="1.8"/><circle cx="19" cy="34" r="1.8"/><circle cx="28" cy="34" r="1.8"/><circle cx="37" cy="34" r="1.8"/><circle cx="46" cy="34" r="1.8"/></g><path d="M56 27l-6 2 3 4-5 3" stroke="#8a5220" stroke-width="1.6" fill="none"/>',
+  brot: '<ellipse cx="32" cy="52" rx="19" ry="5" fill="#000" opacity=".16"/><path d="M12 34q-1-13 9-18t21 0 11 18-9 17-20 1-12-18z" fill="#ead3a4" stroke="#4a2f16" stroke-width="2"/><path d="M19 25q5-7 13-6" stroke="#fff3d2" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M18 38q6-5 12 0t13-3M25 45q8 3 15-2M36 26q6 1 8 6" stroke="#b18e58" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M44 41q5 1 7-3-1 8-7 11z" fill="#4c4a50" opacity=".7"/>'
 };
+const beutel = '<path d="M14 25Q17 5 32 5t18 20" fill="none" stroke="#5b371b" stroke-width="4"/><path d="M8 25h48l3 25q1 8-8 8H13q-9 0-8-8z" fill="#a86f3f" stroke="#2c190b" stroke-width="2.2" stroke-linejoin="round"/><path d="M7 22h50v13q0 11-12 11H19Q7 46 7 35z" fill="#c58d57" stroke="#2c190b" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 26v9q0 6 8 6h24q8 0 8-6v-9" fill="none" stroke="#8a5a30" stroke-width="1.5" stroke-dasharray="3 2.4"/><rect x="28" y="34" width="8" height="18" rx="2" fill="#7b4c27" stroke="#2c190b" stroke-width="1.8"/><circle cx="32" cy="45" r="4" fill="none" stroke="#f0bd55" stroke-width="2.4"/>', bildchen = (k) => `<svg viewBox="0 0 64 64" aria-hidden="true">${k}</svg>`;
 function hud() {
-  const frei = bereit && !beschaeftigt && !offen(); an($('oben'), frei); an($('tasche'), frei && spiel.z.dinge.length > 0); if (!frei) { an($('schildchen'), false); $('marken').replaceChildren(); }
+  const frei = bereit && !beschaeftigt && !offen(); an($('oben'), frei); an($('k-tasche'), frei); an($('tasche'), frei && tascheAuf); if (!frei) { an($('schildchen'), false); $('marken').replaceChildren(); }
 }
 const offen = () => ['titel', 'menue', 'ende', 'kartenblick'].some((i) => !$(i).hidden);
-function taschen() {
-  const t = $('tasche'); t.replaceChildren(...spiel.z.dinge.map((id) => { const b = el('button', null, () => { schliesse(true); if (gewaehlt && gewaehlt !== id) { const a = gewaehlt; gewaehlt = null; taschen(); tue(() => spiel.kombiniere(a, id)); return; } gewaehlt = gewaehlt === id ? null : id; taschen(); }); b.dataset.ding = id; b.innerHTML = `<svg viewBox="0 0 34 34" aria-hidden="true">${bilder[id]}</svg>`; b.append(daten.gegenstaende[id].name); b.classList.toggle('gewaehlt', gewaehlt === id); return b; }));
-  if (gewaehlt) { const w = el('div'); w.className = 'was'; w.append(el('span', 'benutzen mit …'), el('button', 'Ansehen', () => { const g = gewaehlt; gewaehlt = null; taschen(); tue(async () => { await buehne.sag('bastian', daten.gegenstaende[g].text); if (g === 'karte') await karteAuf('ansehen'); }); })); w.lastChild.dataset.t = 'ding-ansehen'; t.append(w); }
+let tascheAuf = false, zuvor = 0;
+function taschen() { // Taschenknopf unten rechts und, wenn geöffnet, der Inhalt
+  const dinge = spiel.z.dinge, k = $('k-tasche'), t = $('tasche'), g = gewaehlt; welt.aufraeumen((id) => spiel.sichtbar(id), spiel.z.merker);
+  k.innerHTML = bildchen(beutel) + (dinge.length ? `<b>${dinge.length}</b>` : '') + (g ? `<i>${bildchen(bilder[g])}</i>` : ''); k.setAttribute('aria-label', `Tasche ${tascheAuf ? 'schließen' : 'öffnen'}, ${dinge.length} Dinge`); k.classList.toggle('offen', tascheAuf);
+  if (dinge.length > zuvor) { k.classList.remove('neu'); void k.offsetWidth; k.classList.add('neu'); } zuvor = dinge.length;
+  const l = el('div'); l.className = 'dinge'; l.append(...dinge.map((id) => { const b = el('button', null, () => { schliesse(true); if (gewaehlt && gewaehlt !== id) { const a = gewaehlt; gewaehlt = null; tascheAuf = false; taschen(); tue(() => spiel.kombiniere(a, id)); return; } gewaehlt = gewaehlt === id ? null : id; taschen(); }); b.dataset.ding = id; b.innerHTML = bildchen(bilder[id]); b.append(el('span', daten.gegenstaende[id].name)); b.classList.toggle('gewaehlt', g === id); return b; }));
+  const w = el('div'); w.className = 'was'; if (g) { const a = el('button', 'Ansehen', () => { gewaehlt = null; tascheAuf = false; taschen(); tue(async () => { await buehne.sag('bastian', daten.gegenstaende[g].text); if (g === 'karte') await karteAuf('ansehen'); }); }); a.dataset.t = 'ding-ansehen'; w.append(el('span', `${daten.gegenstaende[g].name} benutzen mit …`), a); } else w.append(el('span', dinge.length ? 'Was willst du benutzen?' : 'Noch leer. Bis auf etwas Sand.'));
+  t.replaceChildren(l, w); an(t, tascheAuf && !k.hidden);
 }
+$('k-tasche').onclick = () => { schliesse(true); tascheAuf = !tascheAuf; taschen(); };
 function schliesse(taschenbleibt) { an($('blase'), false); an($('notiz'), false); an($('schildchen'), false); if (!taschenbleibt) $('marken').replaceChildren(); }
 function blase(id, x, y) {
   const b = $('blase'), d = daten.dinge[id], r = el('div'); r.append(el('button', 'Ansehen', () => handle(id, 'ansehen')), el('button', d.tat, () => handle(id, 'nutzen'))); b.replaceChildren(el('b', spiel.name(id)), r); an(b);
@@ -120,10 +140,21 @@ function treffer(x, y) {
 }
 function bodenPunkt(x, y) { maus.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); strahl.setFromCamera(maus, kam); return strahl.intersectObject(welt.boden, false)[0]?.point; }
 
-let druck = null;
-$('bild').addEventListener('pointerdown', (e) => { klang.starte(); druck = { x: e.clientX, y: e.clientY, s: schwenkZ, zog: false }; });
+// Punkt der Welt unter einem Bildpunkt; Himmel und ferne See zählen höchstens 16 m weit
+function weltPunkt(x, y) { const id = treffer(x, y); const n = [welt.boden]; if (id && !welt.ziele[id].weit) n.push(welt.ziele[id].netz); const t = strahl.intersectObjects(n, false)[0]; return t && t.distance < 16 ? t.point : strahl.ray.at(16, new THREE.Vector3()); }
+
+let druck = null, zwei = null; const finger = new Map();
+const zoombar = () => bereit && !beschaeftigt && !offen();
+const spanne = () => { const [a, b] = [...finger.values()]; return { d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch' || e.target !== $('bild')) return; finger.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (finger.size === 2 && zoombar()) { const s = spanne(); zwei = { ...s, z: zoom.ziel, sz: schwenkZ, nz: zoom.neigZ }; schliesse(); an($('tipp'), false); } if (finger.size > 1) druck = null; });
+addEventListener('pointermove', (e) => { if (!finger.has(e.pointerId)) return; finger.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (!zwei || finger.size !== 2 || !zoombar()) return; const s = spanne(); zoomt = ganzeZeit + 0.3; zoomAuf(zwei.z * s.d / zwei.d, zwei.x, zwei.y); schwenkeUm(s.x - zwei.x, s.y - zwei.y, zwei.sz, zwei.nz); });
+for (const art of ['pointerup', 'pointercancel']) addEventListener(art, (e) => { finger.delete(e.pointerId); if (finger.size < 2) zwei = null; });
+$('bild').addEventListener('wheel', (e) => { e.preventDefault(); if (!zoombar()) return; schliesse(); zoomt = ganzeZeit + 0.3; const w = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaY; zoomAuf(zoom.ziel * Math.exp(-Math.max(-120, Math.min(120, w)) * (e.ctrlKey ? 0.011 : 0.0016)), e.clientX, e.clientY); }, { passive: false }); // ctrlKey: zwei Finger auf dem Touchpad
+let geste = 1; addEventListener('gesturestart', (e) => { e.preventDefault(); geste = zoom.ziel; }); addEventListener('gesturechange', (e) => { e.preventDefault(); if (!finger.size && zoombar()) { zoomt = ganzeZeit + 0.3; zoomAuf(geste * e.scale, e.clientX, e.clientY); } }); // Touchpad in Safari
+function schwenkeUm(dx, dy, s0, n0) { const f = 1 / Math.sqrt(Math.max(1, zoom.ziel)); schwenkZ = Math.max(-0.75, Math.min(0.75, s0 - dx / innerWidth * 1.1 * f)); if (zoom.ziel > 1.05) zoom.neigZ = Math.max(-0.35, Math.min(0.35, n0 + dy / innerHeight * 0.9 * f)); }
+$('bild').addEventListener('pointerdown', (e) => { klang.starte(); druck = { x: e.clientX, y: e.clientY, s: schwenkZ, n: zoom.neigZ, zog: false }; });
 addEventListener('pointermove', (e) => {
-  if (druck && e.buttons) { const d = e.clientX - druck.x; if (Math.abs(d) > 12) druck.zog = true; if (druck.zog && !beschaeftigt && bereit) { an($('tipp'), false); schliesse(); schwenkZ = Math.max(-0.75, Math.min(0.75, druck.s - d / innerWidth * 1.1)); } return; }
+  if (druck && e.buttons) { const d = e.clientX - druck.x, h = e.clientY - druck.y; if (Math.abs(d) > 12 || (zoom.ziel > 1.05 && Math.abs(h) > 12)) druck.zog = true; if (druck.zog && !beschaeftigt && bereit) { an($('tipp'), false); schliesse(); schwenkeUm(d, h, druck.s, druck.n); } return; }
   if (e.pointerType !== 'mouse' || !bereit || beschaeftigt || offen() || e.target !== $('bild')) { an($('schildchen'), false); return; }
   const id = treffer(e.clientX, e.clientY), s = $('schildchen'); $('bild').style.cursor = id ? 'pointer' : 'default'; an(s, !!id && $('blase').hidden); if (id) { s.textContent = gewaehlt ? `${daten.gegenstaende[gewaehlt].name} benutzen mit ${spiel.name(id)}` : spiel.name(id); s.style.left = e.clientX + 'px'; s.style.top = Math.max(40, e.clientY) + 'px'; }
 });
@@ -133,8 +164,8 @@ $('bild').addEventListener('pointerup', (e) => {
   if (id && e.button === 2) return handle(id, 'ansehen');
   if (id && gewaehlt) return handle(id, gewaehlt);
   if (id) return blase(id, e.clientX, e.clientY);
-  if (warOffen) return; if (gewaehlt) { gewaehlt = null; taschen(); return; }
-  const p = bodenPunkt(e.clientX, e.clientY); if (p && welt.erlaubt(p.x, p.z)) { schwenkZ = 0; gehe(p.x, p.z); }
+  if (warOffen) return; if (gewaehlt || tascheAuf) { gewaehlt = null; tascheAuf = false; taschen(); return; }
+  const p = bodenPunkt(e.clientX, e.clientY); if (p && welt.erlaubt(p.x, p.z)) { schwenkZ = 0; zoom.neigZ = 0; zoom.folgt = true; gehe(p.x, p.z); }
 });
 addEventListener('pointercancel', () => { druck = null; });
 // sonst löst dieselbe Berührung noch einen Klick auf der gerade geöffneten Blase aus
@@ -144,7 +175,9 @@ $('rede').onclick = () => weiterF?.();
 addEventListener('keydown', (e) => {
   if (e.target.closest?.('button') && (e.key === ' ' || e.key === 'Enter')) return;
   if ((e.key === ' ' || e.key === 'Enter') && weiterF) { e.preventDefault(); weiterF(); } else if (e.key === ' ' && bereit && !beschaeftigt && !offen()) { e.preventDefault(); zeigen(); }
-  else if (e.key === 'Escape') { if (!$('menue').hidden) menueZu(); else if (!$('kartenblick').hidden) $('k-karte-zu').click(); else { schliesse(); gewaehlt = null; spiel && taschen(); } }
+  else if (e.key === 'Escape') { if (!$('menue').hidden) menueZu(); else if (!$('kartenblick').hidden) $('k-karte-zu').click(); else { schliesse(); gewaehlt = null; tascheAuf = false; spiel && taschen(); } }
+  else if ((e.key === 'i' || e.key === 't') && bereit && !beschaeftigt && !offen()) $('k-tasche').click();
+  else if ((e.key === '+' || e.key === '-') && zoombar()) zoomAuf(zoom.ziel * (e.key === '+' ? 1.25 : 0.8), innerWidth / 2, innerHeight / 2);
   else if (/^[1-9]$/.test(e.key) && !$('wahl').hidden) $('wahl').children[e.key - 1]?.click();
 });
 
@@ -184,7 +217,7 @@ function menueZu() { an($('menue'), false); hud(); }
 function menue() {
   schliesse(); const p = $('menue').firstElementChild, zeile = (t, ...k) => { const z = el('div'); z.className = 'zeile'; const r = el('div'); r.className = 'reihe'; r.append(...k); z.append(el('span', t), r); return z; };
   const teile = [el('h2', 'Menü')];
-  for (let i = 1; i <= 3; i++) { const s = speicher.lies('platz' + i), k = [el('button', 'Sichern', () => { speicher.schreib('platz' + i, { ...spiel.sichere(), ort: null, zeit: Date.now() }); menue(); })]; if (s) k.push(el('button', 'Laden', () => { beginne(s); menueZu(); })); teile.push(zeile(`Spielstand ${i}: ${s ? zeitText(s.zeit) : 'leer'}`, ...k)); }
+  for (let i = 1; i <= 3; i++) { const s = speicher.lies('platz' + i), k = [el('button', 'Sichern', () => { speicher.schreib('platz' + i, { ...spiel.sichere(), ort: null, spuren: welt.spuren.sichere(), zeit: Date.now() }); menue(); })]; if (s) k.push(el('button', 'Laden', () => { beginne(s); menueZu(); })); teile.push(zeile(`Spielstand ${i}: ${s ? zeitText(s.zeit) : 'leer'}`, ...k)); }
   teile.push(zeile('Grafik', ...['niedrig', 'mittel', 'hoch'].map((g) => { const b = el('button', g, () => { option.grafik = g; speicher.schreib('optionen', option); sichere(); try { sessionStorage.setItem('insel-weiter', '1'); } catch { /* egal */ } location.reload(); }); b.classList.toggle('an', option.grafik === g); return b; })));
   teile.push(zeile('Ton', ...[true, false].map((t) => { const b = el('button', t ? 'an' : 'aus', () => { option.ton = t; klang.schalte(t); speicher.schreib('optionen', option); menue(); }); b.classList.toggle('an', option.ton === t); return b; })));
   const r = el('div'); r.className = 'reihe'; r.style.marginTop = '18px'; r.append(el('button', 'Weiterspielen', menueZu), el('button', 'Von vorn beginnen', () => { menueZu(); neu(); })); teile.push(r); p.replaceChildren(...teile); an($('menue')); hud();
@@ -192,9 +225,9 @@ function menue() {
 $('menue').onclick = (e) => { if (e.target === $('menue')) menueZu(); };
 
 function beginne(stand) { // lädt einen Stand in die laufende Welt
-  spiel.lade(stand); const [x, z] = stand.ort || welt.start, B = welt.figuren.bastian.obj; B.position.set(x, hoeheAn(x, z), z); B.rotation.y = 0; gang = null; gewaehlt = null; kameraName = 'total'; schwenkZ = 0; welt.zeige(spiel.z.merker); taschen(); sichere(); hud();
+  spiel.lade(stand); const [x, z] = stand.ort || welt.start, B = welt.figuren.bastian.obj; B.position.set(x, hoeheAn(x, z), z); B.rotation.y = 0; gang = null; gewaehlt = null; tascheAuf = false; zuvor = spiel.z.dinge.length; kameraName = 'total'; schwenkZ = 0; Object.assign(zoom, { ziel: 1, neigZ: 0, folgt: false }); welt.zeige(spiel.z.merker); if (stand.spuren) welt.spuren.lade(stand.spuren); else { welt.spuren.lade([]); welt.alteSpuren(); } taschen(); sichere(); hud();
 }
-async function neu() { spiel.neu(); beginne(spiel.sichere()); await tue(() => spiel.vorspann()); if (innerWidth < innerHeight) { an($('tipp')); await warte(5); an($('tipp'), false); } }
+async function neu() { spiel.neu(); spiel.z.spuren = undefined; beginne(spiel.sichere()); await tue(() => spiel.vorspann()); if (beruehrung || innerWidth < innerHeight) { an($('tipp')); await warte(6); an($('tipp'), false); } }
 function start(weiter) { klang.schalte(option.ton); klang.starte(); an($('titel'), false); if (weiter) { beginne(weiter); if (!weiter.vorspann) tue(() => spiel.vorspann()); } else neu(); }
 function endeZeigen() {
   const p = $('ende').firstElementChild, a = spiel.z.merker.antwort, l = spiel.logbuch, u = el('ul'), n = Object.keys(daten.verlaeufe).filter((k) => !l.gesehen.includes(k)).length; sichere(); speicher.weg('auto');
@@ -207,7 +240,7 @@ function endeZeigen() {
 let bildMs = 16, pr = 1, knapp = 0;
 function schritt(dt) {
   ganzeZeit += dt; uhr(dt); if (!welt) return; laufe(dt); for (const [n, f] of Object.entries(welt.figuren)) f.redet += ((redner === n ? 1 : 0) - f.redet) * Math.min(1, dt * 10); welt.st.redet = redner === 'fels';
-  welt.bewege(dt); kamera(dt); if (test) { kam.updateMatrixWorld(); szene.updateMatrixWorld(); } markenZeichnen();
+  welt.bewege(dt); if (gang) { welt.figuren.bastian.obj.updateMatrixWorld(true); welt.figuren.bastian.schritte(tritt); } kamera(dt); if (test) { kam.updateMatrixWorld(); szene.updateMatrixWorld(); } markenZeichnen();
 }
 function groesse() { R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); }
 let alt = 0;
@@ -228,6 +261,6 @@ async function los() {
   let auto = speicher.lies('auto'); if (auto?.fertig) auto = null; let direkt = false; try { direkt = sessionStorage.getItem('insel-weiter'); sessionStorage.removeItem('insel-weiter'); } catch { /* egal */ }
   const k = $('titelknoepfe'); if (auto) k.append(el('button', 'Weiterspielen', () => start(auto))); k.append(el('button', 'Neues Spiel', () => start(null))); an($('laden'), false); an(k); if (direkt && auto) start(auto);
   if (!test) R.setAnimationLoop(bild);
-  window.__spiel = { VERSION, schritt, male: () => R.render(szene, kam), ort: bildort, treffer, get zustand() { return spiel.z; }, get logbuch() { return spiel.logbuch; }, get beschaeftigt() { return beschaeftigt; }, info: () => ({ webgpu: !!R.backend.isWebGPUBackend, dreiecke: R.info.render.triangles, aufrufe: R.info.render.drawCalls, baum: welt.dreieckeBaum, ms: bildMs, pr }), bastian: () => welt.figuren.bastian.obj.position.toArray(), klecks: karte.klecksOrt, kam, welt };
+  window.__spiel = { VERSION, schritt, male: () => R.render(szene, kam), ort: bildort, treffer, get zustand() { return spiel.z; }, get logbuch() { return spiel.logbuch; }, get beschaeftigt() { return beschaeftigt; }, info: () => ({ webgpu: !!R.backend.isWebGPUBackend, dreiecke: R.info.render.triangles, aufrufe: R.info.render.drawCalls, baum: welt.dreieckeBaum, ms: bildMs, pr }), bastian: () => welt.figuren.bastian.obj.position.toArray(), klecks: karte.klecksOrt, kam, welt, zoom };
 }
 los().catch((e) => { console.error(e); fehler(e); });

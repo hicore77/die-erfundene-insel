@@ -41,8 +41,9 @@ async function spiele(name) {
     }
     pruefe(false, id + ' ist nirgends anklickbar');
   }
+  const nimmAusTasche = async (d) => { if (!(await sichtbar('#tasche'))) await druecke('#k-tasche'); await imBild('#tasche'); await druecke(`#tasche [data-ding=${d}]`); };
   async function mach(id, was, antworten, beiText) { // was: 0 Ansehen, 1 Handlung, sonst Gegenstand
-    if (typeof was === 'string') await druecke(`#tasche [data-ding=${was}]`);
+    if (typeof was === 'string') { await nimmAusTasche(was); await druecke('#k-tasche'); }
     const o = await finde(id); await tippe(o.x, o.y);
     if (typeof was === 'number') { if (!(await sichtbar('#blase'))) console.log(name, 'keine Blase', id, JSON.stringify(o), await p.evaluate(([x, y]) => [__spiel.treffer(x, y), document.elementFromPoint(x, y)?.outerHTML.slice(0, 80), __spiel.beschaeftigt], [o.x, o.y])); await imBild('#blase'); await druecke(p.locator('#blase button').nth(was)); }
     await bisRuhe(antworten, beiText);
@@ -59,11 +60,15 @@ async function spiele(name) {
   await druecke('#k-zeigen'); await uhr(0.2); await bild('zeigen'); pruefe(await p.locator('#marken i').count() >= 4, 'Zeigen zeigt zu wenig');
   await druecke('#k-hilfe'); await druecke(p.locator('#notiz button', { hasText: 'Deutlicher' })); await imBild('#notiz'); await bild('hilfe'); await druecke(p.locator('#notiz button', { hasText: 'Danke' }));
 
+  // Zoomen: Mausrad oder zwei Finger, danach zurück
+  const zoome = (f) => p.evaluate(([t, k]) => { const c = document.getElementById('bild'), X = innerWidth / 2, Y = innerHeight / 2; if (!t) { for (let i = 0; i < 6; i++) c.dispatchEvent(new WheelEvent('wheel', { deltaY: k > 1 ? -100 : 120, clientX: X, clientY: Y, bubbles: true, cancelable: true })); return; } const e = (n, id, d) => c.dispatchEvent(new PointerEvent(n, { pointerId: id, pointerType: 'touch', clientX: X + d, clientY: Y, buttons: 1, bubbles: true })), a = k > 1 ? 40 : 40 / k; e('pointerdown', 91, -a); e('pointerdown', 92, a); for (let i = 1; i <= 6; i++) { const d = a * (1 + (k - 1) * i / 6); e('pointermove', 91, -d); e('pointermove', 92, d); } e('pointerup', 91, 0); e('pointerup', 92, 0); }, [!!g.touch, f]);
+  await zoome(2.4); await uhr(1); pruefe(await p.evaluate(() => __spiel.zoom.z) > 1.8, 'Heranzoomen geht nicht'); await bild('nah'); await zoome(0.2); await uhr(1); pruefe(await p.evaluate(() => __spiel.zoom.z) < 1, 'Herauszoomen geht nicht'); await bild('fern'); await p.evaluate(() => { __spiel.zoom.ziel = 1; }); await uhr(1);
+
   // 1. Naturdenkmal
   let einmal = 0;
   await mach('fels', 1); await mach('enno', 1, ['Wo bin ich', 'Ich muss ins Dorf', 'Naturdenkmal'], async (t) => { if (!einmal++) { await uhr(1.5); await bild('enno'); } if (t === 'wahl' && einmal < 90 && (await p.textContent('#wahl')).includes('gekleckst')) { einmal = 99; await bild('wahl'); } });
   await uhr(1.5); await bild('denkmal'); await mach('kuno', 1, ['Welche Art', 'Bis später'], async (t) => { if (t.startsWith('Einlass')) { await uhr(1.2); await bild('kuno'); } });
-  await mach('kartenrohr', 1); pruefe(await dinge() === 'karte', 'Karte fehlt');
+  await mach('kartenrohr', 1); pruefe(await dinge() === 'karte', 'Karte fehlt'); pruefe(!(await sichtbar('#tasche')), 'Tascheninhalt ist ungefragt offen'); pruefe(!(await p.evaluate(() => __spiel.welt.daliegend('kartenrohr'))), 'Kartenrohr liegt noch am Strand'); await druecke('#k-tasche'); await imBild('#tasche'); await bild('tasche'); await druecke('#k-tasche');
   // Speichern und nach Neuladen fortsetzen
   await druecke('#k-menue'); await imBild('#menue .papier'); await bild('menue'); await druecke(p.locator('#menue button', { hasText: 'Sichern' }).first()); await druecke(p.locator('#menue button', { hasText: 'Weiterspielen' }));
   await p.reload(); await p.waitForFunction(() => window.__spiel, null, { timeout: 90000 }); await druecke(p.locator('#titelknoepfe button', { hasText: 'Weiterspielen' })); await uhr(1);
@@ -71,14 +76,16 @@ async function spiele(name) {
   await mach('weg', 1); pruefe(!(await sichtbar('#ende')), 'Weg war ohne Karte offen');
   await mach('kuno', 'karte'); await insDorf('denkmal', 1);
 
+  pruefe(await p.evaluate(() => __spiel.welt.spuren.naechste) > 40, 'keine Fußspuren');
+
   // 2. Reisefertig
   await druecke('#ende button'); await bisRuhe(); await mach('glocke', 1); await mach('enno', 1, ['Ich muss ins Dorf', 'so gut wie weg']); await uhr(1.5); await bild('koffer');
   await mach('fels', 1); await mach('glocke', 1); pruefe((await merker()).felsWeg, 'Fels noch da'); await insDorf('koffer', 2);
 
   // 3. Gekleckst
   await druecke('#ende button'); await bisRuhe(); await mach('kartenrohr', 1); await mach('kiste', 1); await mach('tonne', 'zwieback'); pruefe(await dinge() === 'karte,brot', 'Brotradierer fehlt: ' + await dinge());
-  await druecke('#tasche [data-ding=brot]'); await druecke('#tasche [data-ding=karte]'); await bisRuhe(); pruefe(!(await sichtbar('#kartenblick')), 'Radieren war vor dem Geständnis möglich');
-  await mach('enno', 1, ['Ich muss ins Dorf', 'gekleckst']); await druecke('#tasche [data-ding=brot]'); await druecke('#tasche [data-ding=karte]'); await uhr(0.3); pruefe(await sichtbar('#kartenblick'), 'Karte öffnet nicht'); await imBild('.kartenrahmen'); await imBild('#k-karte-zu'); await bild('karte');
+  await nimmAusTasche('brot'); await nimmAusTasche('karte'); await bisRuhe(); pruefe(!(await sichtbar('#kartenblick')), 'Radieren war vor dem Geständnis möglich');
+  await mach('enno', 1, ['Ich muss ins Dorf', 'gekleckst']); await nimmAusTasche('brot'); await nimmAusTasche('karte'); await uhr(0.3); pruefe(await sichtbar('#kartenblick'), 'Karte öffnet nicht'); await imBild('.kartenrahmen'); await imBild('#k-karte-zu'); await bild('karte');
   const r = await p.locator('#kartenbild').boundingBox(), kl = await p.evaluate(() => __spiel.klecks), s = r.width / 1200, zx = (x) => r.x + x * s, zy = (y) => r.y + y * s;
   await p.mouse.move(zx(kl.x - 60), zy(kl.y - 45)); await p.mouse.down(); for (let i = 0; i <= 10; i++) await p.mouse.move(zx(kl.x + (i % 2 ? 60 : -60)), zy(kl.y - 45 + i * 9), { steps: 5 }); await p.mouse.up();
   await uhr(1); await bisRuhe(); pruefe((await merker()).felsWeg, 'Fels nicht radiert'); await insDorf('klecks', 3);

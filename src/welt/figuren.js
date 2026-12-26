@@ -1,24 +1,45 @@
 // Bastian, Enno und Kuno: eigene 3D-Figuren mit Skelett. Die Bewegungen (gehen, stehen, reden) stecken in den Modelldateien und werden weich gemischt.
 import * as THREE from 'three';
 import { netz, rohr, mat, malen, modellMitBewegung, schatten, klemme } from './grund.js';
+import { haengeTascheUm } from './tasche.js';
 const { positionLocal, attribute, uniform, vec3 } = THREE.TSL;
 
 export const GEHTEMPO = 0.86; // so schnell (m/s) schieben die Füße in der Gehbewegung nach hinten, gemessen an Bastian
+
+// Die Stehbewegung zieht die Schultern hoch. Sie bekommt deshalb die Schulterhaltung der Redebewegung, der Oberarm gleicht das aus und behält seine Richtung.
+function schulternSenken(clips) {
+  const steh = clips.find((c) => c.name === 'steh'), rede = clips.find((c) => c.name === 'rede1'); if (!steh || !rede) return;
+  const spur = (c, n) => c.tracks.find((t) => t.name === n + '.quaternion'), a = new THREE.Quaternion(), b = new THREE.Quaternion(), arm = new THREE.Quaternion();
+  for (const s of ['Left', 'Right']) {
+    const alt = spur(steh, s + 'Shoulder'), neu = spur(rede, s + 'Shoulder'), oben = spur(steh, s + 'Arm'); if (!alt || !neu || !oben) continue;
+    const ziel = new THREE.Quaternion().fromArray(neu.values), an = alt.createInterpolant(), werte = oben.values.slice(); // Haltung am Anfang der Redebewegung
+    for (let i = 0; i < oben.times.length; i++) { a.fromArray(an.evaluate(oben.times[i])).normalize(); arm.fromArray(werte, i * 4); b.copy(ziel).invert().multiply(a).multiply(arm).toArray(werte, i * 4); }
+    steh.tracks[steh.tracks.indexOf(oben)] = new THREE.QuaternionKeyframeTrack(oben.name, oben.times, werte); steh.tracks[steh.tracks.indexOf(alt)] = new THREE.QuaternionKeyframeTrack(alt.name, [0], ziel.toArray());
+  }
+}
 
 class Figur {
   constructor(gltf, { groesse = 1, start = 0 }) {
     this.obj = new THREE.Group(); const leib = gltf.scene; leib.scale.multiplyScalar(groesse); this.obj.add(leib);
     this.geht = 0; this.redet = 0; this.t = start * 7; this.leib = leib; this.tempo = 1.6; // Schrittempo in m/s, der Gehschritt passt sich an
-    this.offen = uniform(0);
+    this.offen = uniform(0); this.knochen = {}; this.fuesse = [];
     leib.traverse((o) => {
-      if (o.isBone) { if (o.name === 'Head') this.kopf = o; return; } if (!o.isMesh) return;
+      if (o.isBone) { this.knochen[o.name] = o; return; } if (!o.isMesh) return;
       const a = o.material, m = new THREE.MeshStandardNodeMaterial({ map: a.map, normalMap: a.normalMap, roughness: 0.78, metalness: 0 }); if (a.map) a.map.anisotropy = 8;
       const eins = 1 / (o.getWorldScale(new THREE.Vector3()).x || 1); // Kiefergewicht steckt im Rot-Kanal der Punktfarben
       m.positionNode = positionLocal.add(vec3(0, -eins, -0.2 * eins).mul(attribute('color', 'vec4').x.mul(this.offen))); o.material = m; o.frustumCulled = false; o.raycast = () => {};
     });
-    schatten(this.obj); this.mischer = new THREE.AnimationMixer(leib); this.spur = {};
+    this.kopf = this.knochen.Head; schatten(this.obj); this.mischer = new THREE.AnimationMixer(leib); this.spur = {}; schulternSenken(gltf.animations);
     for (const c of gltf.animations) { const s = this.mischer.clipAction(c); s.play(); s.setEffectiveWeight(0); s.time = c.duration * (start % 1); this.spur[c.name] = s; }
     this.redeart = 0; this.bewege(0);
+  }
+  // Meldet jeden aufgesetzten Fuß: tritt(x, z, Richtung, links)
+  schritte(tritt) {
+    ['Left', 'Right'].forEach((s, i) => {
+      const f = this.fuesse[i] ??= { a: new THREE.Vector3(), b: new THREE.Vector3(), oben: false, t: 0 }; this.knochen[s + 'Foot'].getWorldPosition(f.a); this.knochen[s + 'ToeBase'].getWorldPosition(f.b);
+      const vor = (f.a.x - this.obj.position.x) * Math.sin(this.obj.rotation.y) + (f.a.z - this.obj.position.z) * Math.cos(this.obj.rotation.y); // Fuß vor oder hinter dem Körper
+      if (vor < -0.12) f.oben = true; else if (f.oben && vor > 0.1 && vor < f.vor) { f.oben = false; tritt(f.a.x * 0.45 + f.b.x * 0.55, f.a.z * 0.45 + f.b.z * 0.55, Math.atan2(f.b.x - f.a.x, f.b.z - f.a.z), !i); } f.vor = vor;
+    });
   }
   bewege(dt) {
     this.t += dt; const S = this.spur, g = S.geh ? klemme(this.geht, 0, 1) : 0, r = klemme(this.redet, 0, 1) * (1 - g);
@@ -32,7 +53,7 @@ class Figur {
   }
 }
 
-export async function bastian() { return new Figur(await modellMitBewegung('bastian'), { groesse: 1.04, start: 0.2 }); }
+export async function bastian() { const f = new Figur(await modellMitBewegung('bastian'), { groesse: 1.04, start: 0.2 }); haengeTascheUm(f); return f; }
 export async function enno() {
   const f = new Figur(await modellMitBewegung('enno'), { groesse: 1.08, start: 0.55 });
   // Messlatte, schwarz-weiß geteilt, steckt neben ihm im Sand

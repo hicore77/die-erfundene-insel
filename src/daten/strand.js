@@ -180,9 +180,9 @@ export const dinge = {
   },
 
   meer: {
-    name: 'Kartenrand', tat: 'Schwimmen',
-    ansehen: [{ tue: [['sag', 'bastian', 'Dahinten hört das Meer auf und das Papier fängt an. Ich hätte wenigstens einen Horizont zeichnen können.']] }],
-    nutzen: [{ tue: [['sag', 'bastian', 'Bis zum Rand schwimmen und dann? Aus der Karte fallen? Nein danke.']] }]
+    name: 'Horizont', tat: 'Schwimmen',
+    ansehen: [{ tue: [['sag', 'bastian', 'Nichts als Meer bis zum Horizont. Der ist mir gut gelungen. Ich hatte ein Lineal.']] }],
+    nutzen: [{ tue: [['sag', 'bastian', 'Da draußen steht auf meiner Karte „hier ungeheuer“. Das habe ich frei erfunden. Genau das macht mir Sorgen.']] }]
   },
 
   weg: {
