@@ -2,6 +2,8 @@
 //
 // Bedingung (wenn): { merker: wert }. Sonderfälle: 'hat:ding': true/false, 'gesehen:antwort': true (aus Ennos Logbuch).
 // Befehle (tue): ['sag', wer, text] ['gib', ding] ['nimm', ding] ['setze', merker, wert]
+//                ['gag', name] (nur Bewegung, nie ein Rätselschritt)
+// Eine Regel mit reihum: [[Befehle], [Befehle]] liefert bei jedem Mal die nächste Fassung.
 //                ['szene', name] ['gespraech', name] ['karte', modus] ['kamera', name] ['klang', name] ['merke', antwort] ['ende']
 
 export const figuren = {
@@ -14,12 +16,16 @@ export const figuren = {
 export const gegenstaende = {
   karte: { name: 'Seekarte', text: 'Mein Meisterwerk. Vier Stunden Arbeit, davon drei am Rahmen.' },
   zwieback: { name: 'Schiffszwieback', text: 'Hart, trocken, unverwüstlich. Das Schiff hätte man daraus bauen sollen.' },
-  brot: { name: 'Brotradierer', text: 'Aufgeweichter Zwieback, zu einer Kugel geknetet. Radiert Bleistift und verdirbt den Appetit.' }
+  brot: { name: 'Brotradierer', text: 'Aufgeweichter Zwieback, zu einer Kugel geknetet. Radiert Bleistift und verdirbt den Appetit.' },
+  kohle: { name: 'Kohlestift', text: 'Ein angekohlter Ast. Zeichnet tiefschwarz, vor allem auf Fingern.' }
 };
 
 export const kombinationen = {
   'karte+zwieback': [['sag', 'bastian', 'Trockener Zwieback auf Papier? Damit könnte ich die Insel höchstens durchsägen.']],
-  'brot+karte': [['karte', 'radieren']]
+  'brot+karte': [['karte', 'radieren']],
+  'karte+kohle': [['karte', 'zeichnen']],
+  'kohle+zwieback': [['sag', 'bastian', 'Jetzt ist der Zwieback außen schwarz. Einen Unterschied schmeckt man nicht.']],
+  'brot+kohle': [['sag', 'bastian', 'Radierer und Kohle heben sich gegenseitig auf. Die halte ich lieber getrennt.']]
 };
 
 export const start = [
@@ -42,7 +48,8 @@ export const dinge = {
         { tue: [['sag', 'enno', 'Ich habe Ihre Karte schon nachgemessen. Sie stimmt. Das beunruhigt mich.']] }
       ],
       zwieback: [{ tue: [['sag', 'enno', 'Danke, ich habe bereits gemessen. Gegessen. Beides.']] }],
-      brot: [{ tue: [['sag', 'enno', 'Durchmesser vier Komma zwei. Eine sehr anständige Kugel.']] }]
+      brot: [{ tue: [['sag', 'enno', 'Durchmesser vier Komma zwei. Eine sehr anständige Kugel.']] }],
+      kohle: [{ tue: [['sag', 'enno', 'Nehmen Sie den Ast weg. Schwarz auf Rot gibt eine Dienstaufsichtsbeschwerde.']] }]
     }
   },
 
@@ -76,7 +83,8 @@ export const dinge = {
       brot: [
         { wenn: { antwort: 'klecks' }, tue: [['sag', 'bastian', 'Direkt am Fels reiben bringt nichts. Der Fehler sitzt auf der Karte.']] },
         { tue: [['sag', 'bastian', 'Der Fels ist jetzt an einer Stelle sehr sauber.']] }
-      ]
+      ],
+      kohle: [{ tue: [['sag', 'bastian', 'Schwarz auf Schwarz. Mein unauffälligstes Werk.']] }]
     }
   },
 
@@ -192,10 +200,80 @@ export const dinge = {
       { tue: [['sag', 'bastian', 'Dahinter geht es ins Dorf. Davor steht ein Problem.']] }
     ],
     nutzen: [
-      { wenn: { wegFrei: true }, tue: [['ende']] },
+      { wenn: { wegFrei: true }, tue: [['setze', 'route', 'weg'], ['ende']] },
       { wenn: { szene: 'denkmal' }, tue: [['sag', 'kuno', 'Halt! Einlass nur mit Karte!']] },
       { tue: [['sag', 'bastian', 'Kein Durchkommen. Der Fels muss weg.']] }
     ]
+  },
+
+  // ---- Hinter der Startansicht: der zweite Weg ----
+  pfad: {
+    name: 'Gestrichelter Pfad', tat: 'Gehen',
+    nameWenn: [{ wenn: { pfadFrei: true }, name: 'Pfad in den Wald' }],
+    ansehen: [
+      { wenn: { pfadFrei: true }, tue: [['sag', 'bastian', 'Durchgezogen bis unter die Bäume. Wohin er führt, weiß ich nicht. Ich habe ihn ja nur gezeichnet.']] },
+      { tue: [['setze', 'pfadGesehen', true], ['sag', 'bastian', 'Den Weg habe ich damals nur gestrichelt, weil ich mir nicht sicher war. Der Weg ist sich jetzt auch nicht sicher.']] }
+    ],
+    nutzen: [
+      { wenn: { pfadFrei: true }, tue: [['setze', 'route', 'umweg'], ['ende']] },
+      { tue: [['setze', 'pfadGesehen', true], ['sag', 'bastian', 'Ein Stück Weg, ein Stück leeres Papier, ein Stück Weg. Wer da hineintritt, steht nirgends. Ich bin lieber irgendwo.']] }
+    ],
+    mit: {
+      karte: [
+        { wenn: { pfadFrei: true }, tue: [['karte', 'zeichnen']] },
+        { wenn: { 'hat:kohle': true }, tue: [['setze', 'pfadGesehen', true], ['karte', 'zeichnen']] },
+        { tue: [['setze', 'pfadGesehen', true], ['sag', 'bastian', 'Auf der Karte ist er auch gestrichelt. Man müsste die Striche verbinden. Aber womit? Meine Federn schreiben gerade Fischen.']] }
+      ],
+      kohle: [
+        { wenn: { pfadFrei: true }, tue: [['sag', 'bastian', 'Der ist schon durchgezogen. Noch ein Strich, und es wird eine Landstraße.']] },
+        { tue: [['setze', 'pfadGesehen', true], ['sag', 'bastian', 'Auf den Boden malen hilft nicht. Die Insel hält sich an die Karte, nicht an mich.']] }
+      ]
+    }
+  },
+
+  feuer: {
+    name: 'Feuerstelle', tat: 'Stochern',
+    ansehen: [
+      { wenn: { astGenommen: false }, tue: [['sag', 'bastian', 'Noch warm. Auf dem Schild steht: „Offenes Feuer verbo“. Der Rest ist verbrannt. Daneben liegt ein angekohlter Ast.']] },
+      { tue: [['sag', 'bastian', 'Glut, Asche und ein Verbot, das nicht ganz durchgehalten hat.']] }
+    ],
+    nutzen: [
+      { wenn: { astGenommen: false }, tue: [['gib', 'kohle'], ['setze', 'astGenommen', true], ['klang', 'nehmen'], ['sag', 'bastian', 'Ein Ast mit verkohlter Spitze. In meinem Beruf nennt man das Zeichenkohle und verlangt das Zehnfache.']] },
+      { tue: [['sag', 'bastian', 'Ich habe genug Kohle. Den Satz sage ich sonst nie.']] }
+    ],
+    mit: { zwieback: [{ tue: [['sag', 'bastian', 'Toast. Eine Verbesserung ist nicht feststellbar.']] }], karte: [{ tue: [['sag', 'bastian', 'Karte ins Feuer? Dann wird es hier sehr schnell sehr warm.']] }] }
+  },
+
+  // ---- Reiner Spaß, hat mit keinem Rätsel zu tun ----
+  krabbe: {
+    name: 'Strandzoll', tat: 'Verzollen',
+    ansehen: [{ tue: [['sag', 'bastian', 'Eine Krabbe mit Dienstmütze und Schranke. Man kann außen herumgehen. Das scheint sie zu kränken.']] }],
+    nutzen: [{ reihum: [
+      [['gag', 'krabbe'], ['sag', 'bastian', 'Ich habe nichts zu verzollen.'], ['sag', 'enno', 'Ein Strandzoll sind genau zwei Komma fünf vier Zentimeter. Sehr zuverlässiges Tier.']],
+      [['gag', 'krabbe'], ['sag', 'bastian', 'Sie hat mich in den Schuh gezwickt. Ich glaube, das war die Quittung.']],
+      [['gag', 'krabbe'], ['sag', 'bastian', 'Sie bearbeitet meinen Fall. Seitwärts, wie jedes Amt.']]
+    ] }]
+  },
+  liege: {
+    name: 'Liegestuhl', tat: 'Hinlegen',
+    ansehen: [{ tue: [['sag', 'bastian', 'Ein Handtuch und ein Schild: „Reserviert“. Auf einer Insel, die es seit Dienstag gibt.']] }],
+    nutzen: [{ reihum: [
+      [['sag', 'enno', 'Finger weg! Reserviert seit halb sechs Uhr früh.'], ['sag', 'bastian', 'Von wem denn?'], ['sag', 'enno', 'Vom Handtuch.']],
+      [['sag', 'bastian', 'Ich lege mich nicht mit einem Handtuch an.']]
+    ] }]
+  },
+  flasche: {
+    name: 'Flaschenpost', tat: 'Lesen',
+    ansehen: [{ tue: [['sag', 'bastian', 'Eine Flaschenpost! Jemand da draußen denkt an mich.']] }],
+    nutzen: [{ reihum: [
+      [['sag', 'bastian', '„Kennen Sie schon Flaschenpost? Schnell, günstig, nass.“ Das ist Werbung. Für Flaschenpost.']],
+      [['sag', 'bastian', 'Auf der Rückseite steht: „Zum Abbestellen bitte ins Meer werfen.“ Genau da kam sie her.']]
+    ] }]
+  },
+  berg: {
+    name: 'Berg', tat: 'Besteigen',
+    ansehen: [{ tue: [['sag', 'bastian', 'Fünfzig, hundert, zweihundert. Der Berg hat Höhenlinien. Ich dachte immer, die sieht man nur auf Papier.']] }],
+    nutzen: [{ tue: [['sag', 'bastian', 'Bis zur ersten Linie sind es fünfzig Meter. Nach oben. Ich warte, bis jemand sie tiefer zeichnet.']] }]
   }
 };
 
@@ -221,6 +299,11 @@ export const gespraeche = {
         ['enno', 'Der Mann, der einen Fehler zugegeben hat! Ich habe Ihr Formular eingerahmt.'],
         ['bastian', 'Es gab doch gar kein Formular.'],
         ['enno', 'Jetzt schon.']
+      ] },
+      { wenn: { ennoBekannt: false, zuletzt: 'umweg' }, zeilen: [
+        ['enno', 'Sie! Laut Logbuch haben Sie den Strand beim letzten Mal nie verlassen. Trotzdem waren Sie weg.'],
+        ['bastian', 'Ich habe den Hinterweg genommen.'],
+        ['enno', 'Der ist nur gestrichelt. Gestrichelt zählt bei mir als halb.']
       ] },
       { wenn: { wegFrei: true }, zeilen: [['enno', 'Der Weg ist frei. Bis zum Dorf sind es achthundertzwölf Schritte. Achthundertelf, wenn Sie sich beeilen.']] },
       { zeilen: [['enno', 'Ja bitte? Fassen Sie sich kurz. Ich messe mit.']] }
@@ -253,6 +336,10 @@ export const gespraeche = {
       ] },
       { text: 'Wie war das mit dem Brot?', wenn: { antwort: 'klecks', wegFrei: false }, zeilen: [
         ['enno', 'Weiches Brot, zu einer Kugel geknetet. Damit rieb der Lehrling jeden Strich vom Papier. Hartes Brot macht nur Löcher.']
+      ] },
+      { text: 'Gibt es noch einen anderen Weg ins Dorf?', wenn: { wegFrei: false, pfadFrei: false }, einmal: true, zeilen: [
+        ['enno', 'Hinter Ihnen, am Wald. Aber der ist nur gestrichelt. Von achtzehn Schritten sind acht vorhanden.'],
+        ['bastian', '(Den habe ich damals nicht zu Ende gezeichnet.)']
       ] },
       { text: 'Ich sehe mich mal um.', schluss: true, zeilen: [['enno', 'Tun Sie das. Aber gleichmäßig.']] }
     ]
@@ -337,6 +424,30 @@ export const klecks = {
   ]
 };
 
+// Was beim Verbinden der Striche auf der Karte passiert
+export const pfad = {
+  gesperrt: [{ tue: [['sag', 'bastian', 'Alle Striche sind verbunden. Mehr Weg gibt das Papier nicht her.']] }],
+  geschafft: [
+    ['kamera', 'pfad'], ['klang', 'puff'], ['szene', 'pfad'],
+    ['setze', 'pfadFrei', true],
+    ['sag', 'bastian', 'Strich an Strich. Jetzt ist es ein Weg. Kein schöner, aber ein durchgehender.'],
+    ['sag', 'enno', 'Ein neuer Weg, ohne Genehmigung. Wenigstens ist er lückenlos.'],
+    ['kamera', null]
+  ]
+};
+
+// Eigene Hilfe für den zweiten Weg, erscheint erst, wenn man den Pfad bemerkt hat
+export const hilfeUmweg = [
+  { wenn: { pfadFrei: true }, stufen: ['Der Pfad in den Wald ist jetzt durchgezogen. Er führt ebenfalls ins Dorf.'] },
+  { wenn: { 'hat:kohle': false }, stufen: [
+    'Der Pfad ist nur gestrichelt, weil er auf der Karte nur gestrichelt ist.',
+    'Zum Nachzeichnen braucht Bastian etwas, das schwarz färbt. Wo es gebrannt hat, findet man so etwas.',
+    'Nimm den angekohlten Ast aus der Feuerstelle.'
+  ] },
+  { wenn: { 'hat:karte': false }, stufen: ['Zeichnen kann Bastian nur auf der Karte.', 'Nimm das Kartenrohr am Ufer.'] },
+  { stufen: ['Du hast etwas zum Zeichnen und etwas zum Bezeichnen.', 'Wähle den Kohlestift, tippe auf die Seekarte und ziehe den gestrichelten Pfad in einem Zug nach.'] }
+];
+
 // Freiwillige Hilfe in Stufen
 export const hilfe = [
   { wenn: { wegFrei: true }, stufen: ['Der Weg ins Dorf ist frei. Geh hinauf.'] },
@@ -375,10 +486,12 @@ export const hilfe = [
 export const verlaeufe = {
   denkmal: { titel: 'Naturdenkmal', satz: 'Bastian behauptete, der Fels sei ein Naturdenkmal. Seitdem hat die Insel einen Kassenwart.' },
   koffer: { titel: 'Reisefertig', satz: 'Bastian behauptete, der Fels sei so gut wie weg. Der Fels nahm ihn beim Wort und reiste ab.' },
-  klecks: { titel: 'Gekleckst', satz: 'Bastian gab zu, dass er gekleckst hat. Enno hat jetzt ein Formular dafür.' }
+  klecks: { titel: 'Gekleckst', satz: 'Bastian gab zu, dass er gekleckst hat. Enno hat jetzt ein Formular dafür.' },
+  umweg: { titel: 'Umweg', satz: 'Bastian zog den gestrichelten Pfad nach und verschwand im Wald. Enno führt ihn als halb abgereist.' }
 };
 
 export const anfangszustand = {
   antwort: '', szene: '', felsWeg: false, wegFrei: false, gestempelt: false,
-  zwiebackGenommen: false, ennoBekannt: false, kunoBekannt: false
+  zwiebackGenommen: false, ennoBekannt: false, kunoBekannt: false,
+  astGenommen: false, pfadGesehen: false, pfadFrei: false, route: ''
 };

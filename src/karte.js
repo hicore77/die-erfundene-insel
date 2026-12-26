@@ -2,6 +2,10 @@
 const B = 1200, H = 840, KL = { x: 806, y: 452 };
 const fell = '"IM Fell", serif';
 let blatt, klecksBild, maske, rest = 1;
+// Der gestrichelte Pfad: Bézierkurve vom Strand zum Hinterhof, in neun Teile geteilt. Ungerade Teile fehlen.
+const PF = [[918, 520], [858, 590], [790, 545], [744, 474]], TEILE = 9, bz = (t) => [0, 1].map((k) => (1 - t) ** 3 * PF[0][k] + 3 * (1 - t) ** 2 * t * PF[1][k] + 3 * (1 - t) * t * t * PF[2][k] + t ** 3 * PF[3][k]);
+let luecken = [], kohleBild = null; // je Lücke die noch nicht getroffenen Prüfpunkte
+function strecke(g, a, b, n = 10) { g.beginPath(); for (let i = 0; i <= n; i++) g[i ? 'lineTo' : 'moveTo'](...bz(a + (b - a) * i / n)); g.stroke(); }
 
 function kleckspfad(g, x, y, s) { g.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 2, r = s * (1 + 0.13 * Math.sin(a * 5 + 1) + 0.09 * Math.sin(a * 9) + 0.2 * Math.max(0, Math.sin(a * 3 + 2)) ** 6); g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r * 0.86); } g.closePath(); }
 function kueste(g, s) { g.beginPath(); const n = 120; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, r = s * (1 + 0.11 * Math.sin(a * 3 + 0.6) + 0.07 * Math.sin(a * 5 + 2) + 0.03 * Math.sin(a * 13) + 0.018 * Math.sin(a * 29)); g[i ? 'lineTo' : 'moveTo'](650 + Math.cos(a) * r * 1.5, 420 + Math.sin(a) * r); } g.closePath(); }
@@ -18,9 +22,10 @@ function zeichneBlatt(z) {
   g.fillStyle = '#8e2b22'; [[676, 440], [704, 430], [698, 458]].forEach(([x, y]) => { g.fillRect(x, y, 16, 13); g.beginPath(); g.moveTo(x - 4, y); g.lineTo(x + 8, y - 11); g.lineTo(x + 20, y); g.fill(); });
   g.strokeStyle = '#8e2b22'; g.lineWidth = 4; g.setLineDash([13, 9]); g.beginPath(); g.moveTo(898, 500); g.quadraticCurveTo(806, 458, 728, 452); g.stroke(); g.setLineDash([]);
   g.lineWidth = 7; g.beginPath(); g.moveTo(556, 238); g.lineTo(582, 264); g.moveTo(582, 238); g.lineTo(556, 264); g.stroke();
+  g.lineCap = 'round'; g.strokeStyle = '#5a3a20'; g.lineWidth = 6; for (let i = 0; i < TEILE; i += 2) strecke(g, i / TEILE, (i + 1) / TEILE); if (z.pfadFrei) { g.strokeStyle = 'rgba(18,14,14,.88)'; g.lineWidth = 7; strecke(g, 0, 1, 60); } g.lineCap = 'butt';
   // Beschriftung
   g.fillStyle = '#2b1c10'; g.textAlign = 'center'; const t = (s, x, y, f) => { g.font = f; g.fillText(s, x, y); };
-  t('Ungefähr', 600, 590, `64px ${fell}`); t('Vorläufig', 690, 492, `italic 27px ${fell}`); t('Maßstabstrand', 960, 548, `italic 27px ${fell}`); t('hier ungeheuer', 210, 250, `italic 32px ${fell}`); t('Position: ungefähr', 1000, 118, `italic 25px ${fell}`);
+  t('Ungefähr', 600, 590, `64px ${fell}`); t('Vorläufig', 690, 492, `italic 27px ${fell}`); t('Weg, vermutlich', 880, 694, `italic 22px ${fell}`); t('Maßstabstrand', 1010, 548, `italic 27px ${fell}`); t('hier ungeheuer', 210, 250, `italic 32px ${fell}`); t('Position: ungefähr', 1000, 118, `italic 25px ${fell}`);
   g.save(); g.translate(238, 292); g.lineWidth = 3; g.strokeStyle = '#2b1c10'; g.beginPath(); for (let i = 0; i < 4; i++) g.arc(-60 + i * 40, 20, 18, Math.PI, 0); g.stroke(); g.beginPath(); g.arc(-88, 6, 12, 0, 7); g.stroke(); g.restore();
   g.save(); g.translate(270, 118); g.textAlign = 'center'; t('Die Insel', 0, 0, `44px ${fell}`); t('nach bestem Wissen gezeichnet von B. Kringel', 0, 32, `italic 21px ${fell}`); g.restore();
   // Kompass, Maßstab
@@ -38,16 +43,24 @@ function zeichneBlatt(z) {
 }
 
 export function vorbereiten(z) {
-  blatt = zeichneBlatt(z); maske = null; klecksBild = document.createElement('canvas'); klecksBild.width = B; klecksBild.height = H; rest = 1;
+  blatt = zeichneBlatt(z); maske = null; luecken = []; for (let i = 1; i < TEILE; i += 2) luecken.push([0.2, 0.5, 0.8].map((q) => bz((i + q) / TEILE))); kohleBild = document.createElement('canvas'); kohleBild.width = B; kohleBild.height = H; klecksBild = document.createElement('canvas'); klecksBild.width = B; klecksBild.height = H; rest = 1;
   if (z.felsWeg) return;
   const g = klecksBild.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#0c0d15'; kleckspfad(g, KL.x, KL.y, 40); g.fill(); [[-66, 20, 8], [62, -26, 9], [50, 40, 6], [-48, -40, 5], [78, 10, 4]].forEach(([x, y, r]) => { g.beginPath(); g.arc(KL.x + x, KL.y + y, r, 0, 7); g.fill(); });
   g.fillStyle = 'rgba(150,170,220,.5)'; g.beginPath(); g.ellipse(KL.x - 13, KL.y - 15, 9, 5, -0.6, 0, 7); g.fill();
   maske = zaehle();
 }
 function zaehle() { const d = klecksBild.getContext('2d').getImageData(KL.x - 90, KL.y - 70, 180, 140).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] > 90) n++; return n; }
-export function male(ziel) { const g = ziel.getContext('2d'); g.drawImage(blatt, 0, 0); g.drawImage(klecksBild, 0, 0); }
+export function male(ziel) { const g = ziel.getContext('2d'); g.drawImage(blatt, 0, 0); g.drawImage(klecksBild, 0, 0); g.drawImage(kohleBild, 0, 0); }
 // Reibt von a nach b, liefert den Rest des Kleckses (1 = ganz, 0 = weg)
 export function reibe(a, b) { const g = klecksBild.getContext('2d'); g.globalCompositeOperation = 'destination-out'; g.lineCap = 'round'; g.lineWidth = 34; g.strokeStyle = 'rgba(0,0,0,.75)'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x + 0.01, b.y); g.stroke(); g.globalCompositeOperation = 'source-over'; rest = zaehle() / Math.max(1, maske); return rest; }
 export function raeumeRest() { klecksBild.getContext('2d').clearRect(0, 0, B, H); }
 export const amKlecks = (p) => Math.hypot(p.x - KL.x, p.y - KL.y) < 95;
 export const klecksOrt = KL;
+// Zeichnet mit Kohle von a nach b, liefert die Zahl der noch offenen Lücken
+export function zeichne(a, b) {
+  const g = kohleBild.getContext('2d'), l = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.ceil(l / 3)); g.fillStyle = 'rgba(16,13,14,.5)';
+  for (let i = 0; i <= n; i++) { const x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(x + (Math.random() - 0.5) * 5, y + (Math.random() - 0.5) * 5, 1 + Math.random() * 2.4, 0, 7); g.fill(); } luecken = luecken.map((q) => q.filter(([u, v]) => Math.hypot(u - x, v - y) > 30)); }
+  return luecken.filter((q) => q.length).length;
+}
+export const amPfad = (p) => { for (let i = 0; i <= 40; i++) { const [x, y] = bz(i / 40); if (Math.hypot(p.x - x, p.y - y) < 48) return true; } return false; };
+export const pfadPunkte = (n = 24) => Array.from({ length: n + 1 }, (_, i) => bz(i / n));

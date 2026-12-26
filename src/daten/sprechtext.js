@@ -10,6 +10,6 @@ export function alleSaetze(daten, weitere = []) {
     if (Array.isArray(x)) { if (x[0] === 'sag' && x.length === 3) dazu(x[1], x[2]); else if (x.length === 2 && daten.figuren[x[0]] && typeof x[1] === 'string') dazu(x[0], x[1]); else x.forEach(geh); }
     else if (x && typeof x === 'object') { if (x.text && x.zeilen) dazu('bastian', gesagt(x.text)); Object.values(x).forEach(geh); }
   };
-  [daten.start, daten.dinge, daten.kombinationen, daten.gespraeche, daten.klecks].forEach(geh);
+  [daten.start, daten.dinge, daten.kombinationen, daten.gespraeche, daten.klecks, daten.pfad].forEach(geh);
   Object.values(daten.gegenstaende).forEach((g) => dazu('bastian', g.text)); weitere.forEach((t) => dazu('bastian', t)); return m;
 }

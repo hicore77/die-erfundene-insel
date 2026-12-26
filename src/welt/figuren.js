@@ -60,6 +60,7 @@ export async function enno() {
   const holz = (c) => mat({ color: c, roughness: 0.75 }), hell = holz(0xd9d2c0), dunkel = holz(0x1c1b1e), latte = new THREE.Group();
   for (let i = 0; i < 10; i++) latte.add(netz(rohr(0.024, 0.024, 0.22, 10), i % 2 ? dunkel : hell, 0, 0.05 + i * 0.22, 0)); latte.position.set(0.62, 0, 0.12); latte.rotation.z = -0.05; f.obj.add(schatten(latte)); return f;
 }
+export async function hedda() { return new Figur(await modellMitBewegung('hedda'), { groesse: 0.99, start: 0.35 }); }
 export async function kuno() { return new Figur(await modellMitBewegung('kuno'), { groesse: 1, start: 0.8 }); }
 
 // Weicher Bodenschatten für die niedrige Grafikstufe

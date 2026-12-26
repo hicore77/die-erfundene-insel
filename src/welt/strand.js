@@ -4,6 +4,8 @@ import { mat, netz, kasten, kugel, rohr, drehkoerper, textur, modell, schatten, 
 import { pflanzen } from './palmen.js';
 import { baueHimmel, baueMeer } from './wasser.js';
 import { sandStoff, ritzStoff, rillen, Spuren } from './sand.js';
+import { baueRingsum, waldPlaetze, pfadX } from './ringsum.js';
+import { baueKleinkram } from './kleinkram.js';
 import { bastian, enno, kuno, fussschatten } from './figuren.js';
 const { positionWorld, positionLocal, uniform, vec2, vec3, float, mix, smoothstep, sin, mx_noise_float, normalize, cameraPosition, color, dot, max, pow, abs, texture, uv } = THREE.TSL;
 
@@ -22,8 +24,13 @@ export function hoehe(x, z) {
   h += 5.2 * stufe(6.6, 17, u) * land;
   h += (2.7 + 0.5 * Math.sin(x * 1.3) + 0.4 * Math.sin(z * 1.9)) * stufe(1.0, 2.9, Math.abs(v - 1.1)) * stufe(4.9, 8, u) * land;
   h += 2.2 * stufe(-9, -15, x) * stufe(0, 5, d);
+  if (d > 18) { // hinter der Lichtung steigt der Wald an, der Pfad liegt in einer flachen Mulde
+    const w = stufe(20.5, 47, d + 1.1 * Math.sin(x * 0.31) + 0.7 * Math.sin(x * 0.8 + 2)), n = Math.abs(x - pfadX(z)); h += 9 * w + stufe(20.5, 26, d) * (0.4 * Math.sin(x * 0.9 + z * 0.4) + 0.3 * Math.sin(z * 0.8 - x * 0.5)) * stufe(1, 2.4, n);
+  }
   return h;
 }
+// Stützstellen des Bodennetzes: zwischen a und b fein, nach außen immer gröber
+function achse(n, von, a, b, bis) { const innen = Math.round((b - a) / 0.237 * n), links = innen * 0.62 | 0, rechts = links, l = []; for (let i = links; i > 0; i--) l.push(a - (a - von) * (i / links) ** 2.2); for (let i = 0; i <= innen; i++) l.push(a + (b - a) * i / innen); for (let i = 1; i <= rechts; i++) l.push(b + (bis - b) * (i / rechts) ** 2.2); return l; }
 
 export async function baueStrand(szene, guete) {
   const niedrig = guete === 'niedrig'; einstellung.relief = !niedrig;
@@ -46,8 +53,8 @@ export async function baueStrand(szene, guete) {
   const vorn = new THREE.DirectionalLight(0xffc79a, 1.0); vorn.position.set(5, 7, 14); szene.add(vorn);
 
   // ---- Boden ----
-  const bg = new THREE.PlaneGeometry(64, 52, niedrig ? 190 : 270, niedrig ? 150 : 220).rotateX(-Math.PI / 2); bg.translate(2, 0, -4);
-  const bp = bg.attributes.position; for (let i = 0; i < bp.count; i++) bp.setY(i, hoehe(bp.getX(i), bp.getZ(i))); bg.computeVertexNormals();
+  const gx = achse(niedrig ? 0.7 : 1, -95, -12, 16, 75), gz = achse(niedrig ? 0.7 : 1, -32, -11, 24, 95), bg = new THREE.PlaneGeometry(1, 1, gx.length - 1, gz.length - 1);
+  const bp = bg.attributes.position; for (let i = 0; i < bp.count; i++) { const x = gx[i % gx.length], z = gz[i / gx.length | 0]; bp.setXYZ(i, x, hoehe(x, z), z); } bg.computeVertexNormals(); bg.computeBoundingSphere();
   const bm = sandStoff(sand, klippe, niedrig);
   const boden = new THREE.Mesh(bg, bm); boden.receiveShadow = true; szene.add(boden);
   const auflegen = (b, t, map, x, z, dreh, deck = 1) => { const g = new THREE.PlaneGeometry(b, t, 14, 14).rotateX(-Math.PI / 2).rotateY(dreh), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + x, hoehe(p.getX(i) + x, p.getZ(i) + z) + 0.025, p.getZ(i) + z); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat({ map, transparent: true, opacity: deck, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.receiveShadow = true; m.raycast = () => {}; szene.add(m); return m; };
@@ -140,6 +147,7 @@ export async function baueStrand(szene, guete) {
     ['banane', 9.0, -2.2, 1], ['banane', 8.2, -6.2, 0.9], ['banane', -8.6, 2.2, 1], ['banane', 10.4, 0.2, 1.2], ['banane', 11.4, -4.6, 1.2], ['farn', 8.0, 2.2, 1], ['farn', 7.9, -5.5, 0.9], ['farn', -7.4, 4.8, 1.1], ['farn', -8.8, 3.6, 1.2], ['farn', 8.9, 3.2, 1.2], ['farn', 9.6, -6.0, 1.1], ['farn', 9.3, -0.6, 1.2],
     ['strauch', 8.6, -3.4, 1.1], ['strauch', 9.0, 1.9, 1.3], ['strauch', -9.6, 4.3, 1.4], ['strauch', 10.4, -6.7, 1.3], ['strauch', 11.6, 1.2, 1.5], ['strauch', 10.2, 4.0, 1.4], ['strauch', 12.6, -3.2, 1.5], ['strauch', 6.9, -7.4, 0.9], ['bluete', 7.7, 3.4, 0.9], ['bluete', -7.0, 5.6, 0.9], ['bluete', 8.3, -4.7, 0.9], ['bluete', 9.9, -1.9, 1.2]];
   { const r = zufall(31); for (let i = 0, n = 0; i < 4000 && n < 150; i++) { const x = -14 + r() * 28, z = -11 + r() * 18, h = hoehe(x, z); if (h < 0.62 + r() * 1.2 || (Math.abs(quer(x, z) - 1.1) < 1.3 && auf(x, z) > 2) || ufer(x, z) < 6.3 || (Math.abs(x) < 6.6 && z > 1)) continue; plaetze.push(['gras', x, z, 0.7 + r() * 0.8]); n++; } }
+  plaetze.push(...waldPlaetze(hoehe, ufer, niedrig));
   const dreieckeBaum = pflanzen(szene, plaetze, hoehe, guete, mond);
   // Glühwürmchen
   const wn = niedrig ? 14 : 34, funken = new THREE.InstancedMesh(new THREE.SphereGeometry(0.022, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffe07a, fog: false }), wn), fr = zufall(5), fo = Array.from({ length: wn }, () => [6 + fr() * 6, fr() * 1.6 + 0.4, -6 + fr() * 8, fr() * 9]); funken.frustumCulled = false; funken.raycast = () => {}; szene.add(funken);
@@ -149,8 +157,8 @@ export async function baueStrand(szene, guete) {
   const figuren = { bastian: B, enno: E, kuno: K };
 
   // ---- Klickflächen und Standplätze ----
-  const unsicht = new THREE.MeshBasicMaterial(); const ziele = {};
-  const ziel = (id, b, h, t, x, y, z, steh, an, ry = 0) => { const m = new THREE.Mesh(kasten(b, h, t), unsicht); m.visible = false; m.position.set(x, y, z); m.rotation.y = ry; m.userData.id = id; (an || szene).add(m); ziele[id] = { netz: m, steh, blick: null }; };
+  const unsicht = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); const ziele = {};
+  const ziel = (id, b, h, t, x, y, z, steh, an, ry = 0) => { const m = new THREE.Mesh(kasten(b, h, t), unsicht); m.visible = false; m.position.set(x, y, z); m.rotation.y = ry; m.userData.id = id; (an || szene).add(m); ziele[id] = { netz: m, steh, blick: null }; return m; };
   ziel('enno', 1.0, 2.7, 0.9, 0, 1.3, 0, [-2.5, 1.1], E.obj);
   ziel('fels', 3.0, 2.3, 2.4, 0, 1.0, 0, [4.0, -1.0], fels);
   ziel('kuno', 1.7, 2.9, 1.4, 0, 1.6, 0.1, [5.9, 0.7], kasse);
@@ -162,7 +170,13 @@ export async function baueStrand(szene, guete) {
   ziel('steg', 1.7, 0.9, 9.6, 0, 0.5, -5, [-4.6, 1.0], steg);
   ziel('meer', 60, 9, 0.5, -22, 3.5, -72, [-3.0, -0.1]);
   ziel('weg', 3.2, 2.6, 1.4, 8.2, hoehe(8.2, -5) + 0.9, -5, [4.6, -1.0], null, -0.8);
-  ziele.meer.weit = true;
+  // Der Horizont reicht von rechts vorn bis hinter die linke Schulter
+  { const o = ziele.meer.netz.position, g = new THREE.CylinderGeometry(78, 78, 11, 40, 1, true, Math.PI * 0.92, -Math.PI * 1.0 * -0.62); g.translate(-o.x, 0, 11 - o.z); ziele.meer.netz.geometry = g; } ziele.meer.weit = true;
+
+  // ---- Hinter der Kamera und Kleinkram ----
+  const schwade = malen(128, 128, (g) => { const r = zufall(41); for (let i = 0; i < 46; i++) { const a = r() * 6.3, q = Math.sqrt(r()) * 34, R = 9 + r() * 19, x = 64 + Math.cos(a) * q, y = 64 + Math.sin(a) * q, v = g.createRadialGradient(x, y, 0, x, y, R), h = 190 + r() * 65 | 0; v.addColorStop(0, `rgba(${h},${h},${h},.2)`); v.addColorStop(1, `rgba(${h},${h},${h},0)`); g.fillStyle = v; g.fillRect(0, 0, 128, 128); } });
+  const ringsum = baueRingsum({ szene, setze, fertig, hoehe, niedrig, holz, dunkel, eisen, ziel, ziele, schwade, auflegen }); ziele.berg.weit = true;
+  const klein = baueKleinkram({ szene, setze, fertig, hoehe, ufer, niedrig, holz, dunkel, grau, steg, wrackHolz: mat({ map: scheune, color: 0x9a7b5c }), schein });
 
   // ---- Zustand des Felsens ----
   const denkmalOrt = { x: 4.35, z: -4.35 }; let zustand = ''; const st = { felsWeg: false };
@@ -170,12 +184,11 @@ export async function baueStrand(szene, guete) {
     zustand = m.szene; kasse.visible = schranke.visible = schild.visible = zustand === 'denkmal';
     gepaeck.visible = hut.visible = zustand === 'koffer' && !m.felsWeg; fels.visible = !m.felsWeg; fels.scale.setScalar(1);
     const o = zustand === 'denkmal' ? denkmalOrt : felsOrt; fels.position.set(o.x, hoehe(o.x, o.z) - 0.1 + (zustand === 'denkmal' ? 0.1 : 0), o.z); if (zustand === 'denkmal') fels.scale.setScalar(0.8); fels.rotation.y = -0.35; gepaeck.position.set(felsOrt.x, hoehe(felsOrt.x, felsOrt.z + 1.6), felsOrt.z);
-    balken.rotation.z = m.wegFrei ? -1.25 : 0; st.felsWeg = m.felsWeg; st.wegFrei = m.wegFrei;
+    balken.rotation.z = m.wegFrei ? -1.25 : 0; st.felsWeg = m.felsWeg; st.wegFrei = m.wegFrei; ringsum.pfadZeigen(m.pfadFrei ? 1 : 0); st.pfadFrei = m.pfadFrei;
   }
   // Was Bastian eingesteckt hat, liegt nicht mehr am Strand. daliegt(id) kommt aus den Regeln.
-  function aufraeumen(daliegt, m) { kartenrohr.visible = daliegt('kartenrohr'); kekse.visible = !m.zwiebackGenommen; }
+  function aufraeumen(daliegt, m) { kartenrohr.visible = daliegt('kartenrohr'); kekse.visible = !m.zwiebackGenommen; ringsum.astDa(!m.astGenommen); }
   // Staubwolke aus weichen, unregelmäßigen Schwaden
-  const schwade = malen(128, 128, (g) => { const r = zufall(41); for (let i = 0; i < 46; i++) { const a = r() * 6.3, q = Math.sqrt(r()) * 34, R = 9 + r() * 19, x = 64 + Math.cos(a) * q, y = 64 + Math.sin(a) * q, v = g.createRadialGradient(x, y, 0, x, y, R), h = 190 + r() * 65 | 0; v.addColorStop(0, `rgba(${h},${h},${h},.2)`); v.addColorStop(1, `rgba(${h},${h},${h},0)`); g.fillStyle = v; g.fillRect(0, 0, 128, 128); } });
   const nebelpuff = G(); { const r = zufall(23); for (let i = 0; i < 20; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: schwade, color: i % 3 ? 0x9a8a7e : 0x77706e, transparent: true, opacity: 0, depthWrite: false })); m.raycast = () => {}; m.userData = { a: r() * 6.3, weit: 0.35 + r() * 1.3, hoch: r(), dreh: (r() - 0.5) * 0.9, gross: 1.3 + r() * 1.1, spaet: r() * 0.18 }; m.material.rotation = r() * 6.3; nebelpuff.add(m); } } nebelpuff.visible = false; szene.add(nebelpuff); let puffT = 9; const puffO = new THREE.Vector3();
   const puff = (x, y, z) => { puffO.set(x, y, z); puffT = 0; nebelpuff.visible = true; };
 
@@ -185,12 +198,19 @@ export async function baueStrand(szene, guete) {
     else if (name === 'koffer') { puff(5.4, 1, -1.6); await lauf(0.35, () => {}); zeige({ szene: 'koffer' }); await lauf(0.6, (t) => { hut.position.y = 2.08 + (1 - t) * 1.6; }); }
     else if (name === 'abreise') { gepaeck.visible = false; const y0 = fels.position.y; await lauf(3.4, (t) => { const e = t * t, h = Math.abs(Math.sin(t * 22)) * 0.35; fels.position.set(felsOrt.x - e * 9.5, y0 * (1 - e) + h - e * 0.3, felsOrt.z - e * 13); fels.rotation.z = Math.sin(t * 22) * 0.12; }); await lauf(0.8, (t) => { fels.position.y = -0.3 - t * 2.4; }); fels.rotation.z = 0; fels.visible = false; }
     else if (name === 'radiert') { await lauf(1.7, (t) => { fels.scale.set(1 + Math.sin(t * 60) * 0.03, 1 - t * 0.98, 1); if (t > 0.5 && puffT > 2) puff(felsOrt.x, 1, felsOrt.z + 0.8); }); fels.visible = false; }
+    else if (name === 'pfad') await lauf(3.2, (t) => ringsum.pfadZeigen(t));
     else if (name === 'schranke') await lauf(1.1, (t) => { balken.rotation.z = -1.25 * stufe(0, 1, t); });
   }
 
   // Zeigt vor dem Start einmal alles, was erst später auftaucht, damit die Grafikkarte es schon kennt
   const spaeter = () => [kasse, schranke, schild, gepaeck, hut, nebelpuff]; let vorher;
-  const allesZeigen = (x) => { if (x) vorher = spaeter().map((o) => o.visible); spaeter().forEach((o, i) => { o.visible = x || vorher[i]; }); };
+  const allesZeigen = (x) => { // auch das, was gerade hinter der Kamera liegt
+    if (x) { vorher = spaeter().map((o) => o.visible); ringsum.pfadZeigen(0.5 / 4); szene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; o.userData.sieb = true; } }); } else { ringsum.pfadZeigen(0); szene.traverse((o) => { if (o.userData.sieb) { o.frustumCulled = true; delete o.userData.sieb; } }); }
+    spaeter().forEach((o, i) => { o.visible = x || vorher[i]; });
+  };
+  // Der Schatten wandert mit dem Blick, in ganzen Bildpunkten, damit seine Ränder nicht flimmern
+  const zumMond = new THREE.Vector3(-10, 15, -9), sr = new THREE.Vector3(0, 1, 0).cross(zumMond).normalize(), so = zumMond.clone().cross(sr).normalize(), sm = new THREE.Vector3(), punkt = 30 / (guete === 'hoch' ? 2048 : 1024);
+  function blickt(x, z) { if (niedrig) return; sm.set(x, 0, z); const a = sm.dot(sr), b = sm.dot(so); sm.addScaledVector(sr, Math.round(a / punkt) * punkt - a).addScaledVector(so, Math.round(b / punkt) * punkt - b); mondL.target.position.copy(sm); mondL.position.copy(sm).add(zumMond); }
 
   const M = new THREE.Matrix4(); let glockeT = 9;
   function bewege(dt) {
@@ -201,15 +221,16 @@ export async function baueStrand(szene, guete) {
     if (zustand === 'koffer') felsLeib.rotation.z = Math.sin(t * 1.6) * 0.015; felsLeib.scale.y = 1 + (st.redet ? (st.pegel ?? Math.abs(Math.sin(t * 9))) * 0.06 : 0);
     moewen.forEach((m, i) => { m.rotation.y += Math.sin(t * 0.7 + i * 3) * 0.004; m.position.y += Math.sin(t * 2 + i) * 0.0002; });
     fo.forEach(([x, y, z, p], i) => { const s = 0.4 + 0.8 * Math.max(0, Math.sin(t * 1.3 + p)); const X = x + Math.sin(t * 0.4 + p) * 0.7, Z = z + Math.cos(t * 0.33 + p * 2) * 0.7; M.makeScale(s, s, s).setPosition(X, Math.max(hoehe(X, Z), 0) + y + Math.sin(t * 0.8 + p) * 0.2, Z); funken.setMatrixAt(i, M); }); funken.instanceMatrix.needsUpdate = true;
+    ringsum.bewege(t, dt); klein.bewege(t, dt, B.obj.position);
     if (nebelpuff.visible) { puffT += dt; if (puffT > 2.6) nebelpuff.visible = false; else for (const m of nebelpuff.children) { const u = m.userData, q = klemme((puffT - u.spaet) / 2.3, 0, 1), weg = 1 - (1 - q) ** 4; m.material.opacity = Math.min(1, q * 14) * (1 - q) ** 1.6; m.material.rotation += u.dreh * dt * (1 - q); m.scale.setScalar(u.gross * (0.5 + weg * 1.7)); m.position.set(puffO.x + Math.cos(u.a) * u.weit * weg * 1.5, puffO.y - 0.9 + u.hoch * 1.5 * weg + q * 0.35, puffO.z + 0.7 + Math.sin(u.a) * u.weit * weg * 1.1); } }
   }
 
   // Hindernisse für das Laufen: x, z, Radius
-  const hindernisse = () => [[-3.7, 0.4, 0.75], [0.6, -0.9, 0.75], [-5, 3.1, 0.7], [2.7, -2.2, 0.75], ...(fels.visible ? [[fels.position.x, fels.position.z, 1.8]] : []), ...(kasse.visible ? [[7.25, -0.7, 1.35]] : [])];
-  const erlaubt = (x, z) => { const u = auf(x, z), v = quer(x, z); if (ufer(x, z) < 0.75 || Math.abs(x) > 7 || z > 7.6) return false; if (u > 5.0 && Math.abs(v - 1.1) > 1.2 && z < 0) return false; return u < 5.6 || !!st.wegFrei; };
+  const hindernisse = () => [[-3.7, 0.4, 0.75], [0.6, -0.9, 0.75], [-5, 3.1, 0.7], [2.7, -2.2, 0.75], [3.7, 18, 0.95], [-5.6, 18.6, 1.0], [-2.7, 15.9, 0.6], ...(fels.visible ? [[fels.position.x, fels.position.z, 1.8]] : []), ...(kasse.visible ? [[7.25, -0.7, 1.35]] : [])];
+  const erlaubt = (x, z) => { const u = auf(x, z), v = quer(x, z); if (ufer(x, z) < 0.75 || Math.abs(x) > (z > 8 ? 8.4 : 7) || z > (st.pfadFrei && Math.abs(x - pfadX(z)) < 0.8 ? 26 : 20.2)) return false; if (u > 5.0 && Math.abs(v - 1.1) > 1.2 && z < 0) return false; return u < 5.6 || !!st.wegFrei; };
 
   // Kameraeinstellungen: Ort, Blickpunkt, Öffnung
-  const kameras = { total: [[-0.3, 3.7, 13.2], [0.55, 1.35, -1.2], 40], ankunft: [[2.6, 1.9, 7.4], [-0.6, 1.25, 0.2], 40], enno: [[-0.9, 1.95, 4.0], [-3.2, 1.55, 0.5], 40], kuno: [[3.3, 2.25, 3.9], [6.3, 1.9, -0.8], 36], fels: [[2.4, 2.6, 4.2], [5.4, 1.35, -2.4], 42] };
+  const kameras = { total: [[-0.3, 3.7, 13.2], [0.55, 1.35, -1.2], 40], ankunft: [[2.6, 1.9, 7.4], [-0.6, 1.25, 0.2], 40], enno: [[-0.9, 1.95, 4.0], [-3.2, 1.55, 0.5], 40], kuno: [[3.3, 2.25, 3.9], [6.3, 1.9, -0.8], 36], fels: [[2.4, 2.6, 4.2], [5.4, 1.35, -2.4], 42], pfad: [[2.6, 4.2, 12.4], [0.1, 2.5, 24], 44] };
   zeige({ szene: '' });
   // Spuren, die schon da sind: Bastians Weg vom Wrack hierher und Ennos gleichmäßige Messrunde
   function alteSpuren() {
@@ -217,6 +238,6 @@ export async function baueStrand(szene, guete) {
     pfad([[-0.9, -1.9], [-0.7, -0.6], [-0.1, 0.5], [-0.9, 1.4], [-1.3, 2.3]], 0.5, 0.1, 0.5, 3); pfad([[4.4, 3.0], [1.6, 2.0], [-0.9, 0.6], [-3.4, 0.7]], 0.62, 0.09, 0.03, 4); pfad([[-3.9, 1.0], [-5.6, 2.1], [-6.4, 4.4], [-4.6, 6.4]], 0.62, 0.09, 0.03, 5);
   }
 
-  return { boden, spuren, alteSpuren, ziele, figuren, fels, st, zeige, allesZeigen, aufraeumen, daliegend: (id) => ({ kartenrohr, kekse })[id].visible, szeneSpiel, bewege, hindernisse, erlaubt, kameras, laeute: () => { glockeT = 0; }, dreieckeBaum, start: [-1.3, 2.4] };
+  return { boden, spuren, alteSpuren, ziele, figuren, fels, st, zeige, allesZeigen, aufraeumen, daliegend: (id) => ({ kartenrohr, kekse })[id].visible, blickt, gag: ringsum.gag, pfadEnde: [pfadX(25.4), 25.4], hoehe, szene, szeneSpiel, bewege, hindernisse, erlaubt, kameras, laeute: () => { glockeT = 0; }, dreieckeBaum, start: [-1.3, 2.4] };
 }
 const perle = new THREE.MeshStandardMaterial({ color: 0xf2d8c8, roughness: 0.4 }), messingMuschel = new THREE.MeshStandardMaterial({ color: 0xd99a80, roughness: 0.5 });

@@ -91,12 +91,17 @@ export function pflanzen(szene, plaetze, hoeheAn, guete, mond) {
   // Mondlicht scheint durch die Blätter
   const m = vec3(...mond.clone().normalize().toArray()), durch = pow(max(dot(normalize(p.sub(cameraPosition)), m), 0), 5); laubM.emissiveNode = vertexColor().rgb.mul(texture(bb, uv()).r).mul(durch.mul(0.55).add(0.03)).mul(vec3(0.75, 0.95, 0.8));
   const b = rinde(); b.wrapS = b.wrapT = THREE.RepeatWrapping; const stammM = mat({ vertexColors: true, map: b, bumpMap: niedrig ? null : b, bumpScale: 2.4, roughness: 0.95 }); stammM.positionNode = wind;
-  const sorten = { palme1: () => palme(1, 6.3, 1.9, !niedrig), palme2: () => palme(2, 7.4, 1.0, !niedrig), palme3: () => palme(3, 5.0, 2.5, !niedrig), fern1: () => palme(4, 6.8, 1.2, false), fern2: () => palme(5, 5.6, 1.9, false), banane: () => [null, banane(2)], farn: () => [null, farn(3)], strauch: () => [null, strauch(4, false, !niedrig)], bluete: () => [null, strauch(6, true, !niedrig)], gras: () => [null, gras(5)] };
-  let dreiecke = 0; const M = new THREE.Object3D();
+  const sorten = { palme1: () => palme(1, 6.3, 1.9, !niedrig), palme2: () => palme(2, 7.4, 1.0, !niedrig), palme3: () => palme(3, 5.0, 2.5, !niedrig), fern1: () => palme(4, 6.8, 1.2, false), fern2: () => palme(5, 5.6, 1.9, false), banane: () => [null, banane(2)], farn: () => [null, farn(3)], strauch: () => [null, strauch(4, false, !niedrig)], bluete: () => [null, strauch(6, true, !niedrig)], busch: () => [null, strauch(9, false, false)], gras: () => [null, gras(5)] };
+  let dreiecke = 0; const M = new THREE.Object3D(), gruppen = {}; // je Himmelsrichtung ein eigenes Bündel, damit nur gezeichnet wird, was man sieht
+  for (const q of plaetze) (gruppen[(q[2] < 9 ? 'v' : q[2] < 24.5 ? 'h' : 'w') + (q[1] < 0 ? 'l' : 'r')] ??= []).push(q);
   for (const [name, f] of Object.entries(sorten)) {
-    let orte = plaetze.filter((q) => q[0] === name); if (niedrig) orte = orte.filter((q, i) => !q[5] && (name !== 'gras' || i % 3 === 0)); if (!orte.length) continue;
-    f().forEach((geo, k) => { if (!geo) return; const I = new THREE.InstancedMesh(geo, k ? laubM : stammM, orte.length); I.castShadow = !/fern|gras/.test(name); I.receiveShadow = !/fern/.test(name); I.frustumCulled = false; I.raycast = () => {};
-      orte.forEach(([, x, z, s = 1, dreh], i) => { M.position.set(x, hoeheAn(x, z) - 0.05, z); M.rotation.y = dreh ?? i * 2.4 + x; M.scale.setScalar(s); M.updateMatrix(); I.setMatrixAt(i, M.matrix); }); szene.add(I); dreiecke += geo.index.count / 3 * orte.length; });
+    let geos; for (const [ecke, gruppe] of Object.entries(gruppen)) {
+      let orte = gruppe.filter((q) => q[0] === name); if (niedrig) orte = orte.filter((q, i) => !q[5] && (!/gras|busch|farn/.test(name) || i % 3 === 0)); if (!orte.length) continue;
+      (geos ??= f()).forEach((geo, k) => { if (!geo) return; const I = new THREE.InstancedMesh(geo, k ? laubM : stammM, orte.length); I.castShadow = ecke[0] !== 'w' && !/fern|gras/.test(name); I.receiveShadow = !/fern/.test(name); I.raycast = () => {};
+        orte.forEach(([, x, z, s = 1, dreh], i) => { M.position.set(x, hoeheAn(x, z) - 0.05, z); M.rotation.y = dreh ?? i * 2.4 + x; M.scale.setScalar(s); M.updateMatrix(); I.setMatrixAt(i, M.matrix); }); I.computeBoundingSphere(); I.boundingSphere.radius += 1; szene.add(I); dreiecke += geo.index.count / 3 * orte.length; });
+    }
   }
   return dreiecke;
 }
+// Ein abgefallener, trockener Wedel, der flach am Boden liegt
+export function liegenderWedel() { const N = new Netz(); wedel(N, zufall(77), { ort: V(-1.1, 0.02, 0), dreh: 0, auf: 0.12, bogen: 0.2, lang: 2.2, paare: 24, fieder: 0.42, breite: 0.05, haengt: 0.08, alt: 0.85 }); const g = N.geometrie(); g.deleteAttribute('wehe'); return g; }

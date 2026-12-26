@@ -38,13 +38,13 @@ export class Spiel {
       else if (art === 'gespraech') await this.gespraech(a);
       else if (art === 'karte') await this.b.karte(a);
       else if (art === 'ende') { this.schliesseAb(); await this.b.ende(); }
-      else if (art === 'szene' || art === 'kamera' || art === 'klang') await this.b[art](a);
+      else if (art === 'gag' || art === 'szene' || art === 'kamera' || art === 'klang') await this.b[art](a);
       else throw new Error('Unbekannter Befehl: ' + art);
     }
   }
 
   schliesseAb() {
-    const l = this.logbuch, a = this.z.merker.antwort;
+    const l = this.logbuch, a = this.z.merker.route === 'umweg' ? 'umweg' : this.z.merker.antwort;
     if (!l.gesehen.includes(a)) l.gesehen.push(a);
     l.zuletzt = a; l.partien++; this.z.fertig = true; this.b.geaendert();
   }
@@ -56,8 +56,11 @@ export class Spiel {
     const d = this.d.dinge[id];
     const regeln = was === 'ansehen' || was === 'nutzen' ? d[was] : (d.mit || {})[was];
     const r = this.erste(regeln);
-    await this.tue(r ? r.tue : [['sag', 'bastian', this.passtNicht()]]);
+    await this.tue(r ? this.fassung(r, id + was) : [['sag', 'bastian', this.passtNicht()]]);
   }
+
+  // Späße mit mehreren Fassungen wechseln sich ab; der Zähler gehört nicht zum Spielstand
+  fassung(r, k) { if (!r.reihum) return r.tue; this.reihe ??= {}; const n = this.reihe[k] = (this.reihe[k] ?? -1) + 1; return r.reihum[n % r.reihum.length]; }
 
   passtNicht() {
     const s = NEIN;
@@ -87,13 +90,15 @@ export class Spiel {
     }
   }
 
-  klecksFrei() { return this.z.merker.antwort === 'klecks' && !this.z.merker.felsWeg; }
-  async klecksGesperrt() { const r = this.erste(this.d.klecks.gesperrt); if (r) await this.tue(r.tue); }
-  async klecksWeg() { await this.tue(this.d.klecks.geschafft); }
+  // Arbeiten auf der Karte: 'radieren' (Klecks) und 'zeichnen' (gestrichelter Pfad)
+  blatt(modus) { return modus === 'radieren' ? this.d.klecks : this.d.pfad; }
+  blattFrei(modus) { const m = this.z.merker; return modus === 'radieren' ? m.antwort === 'klecks' && !m.felsWeg : !m.pfadFrei; }
+  async blattGesperrt(modus) { const r = this.erste(this.blatt(modus).gesperrt); if (r) await this.tue(r.tue); }
+  async blattFertig(modus) { await this.tue(this.blatt(modus).geschafft); }
 
   // Hilfe: liefert bisher gezeigte Stufen und ob es noch mehr gibt
-  hilfe(mehr) {
-    const i = this.d.hilfe.findIndex((h) => this.gilt(h.wenn)), h = this.d.hilfe[i];
+  hilfe(mehr, liste = 'hilfe') {
+    const j = this.d[liste].findIndex((h) => this.gilt(h.wenn)), h = this.d[liste][j], i = liste === 'hilfe' ? j : liste + j;
     let n = this.z.hilfe[i] || 0;
     if (mehr || n === 0) n = Math.min(h.stufen.length, n + 1);
     this.z.hilfe[i] = n;

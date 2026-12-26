@@ -1,4 +1,4 @@
-// Spielt alle drei Verläufe im echten Browser mit Klicks (PC) und Berührungen (iPad, Handy) von Anfang bis Ende durch.
+// Spielt alle vier Verläufe im echten Browser mit Klicks (PC) und Berührungen (iPad, Handy) von Anfang bis Ende durch.
 // Die Bildschleife steht still, der Test stellt die Spieluhr. Aufruf: node test/durchspielen.mjs [pc|ipad|handy|handyquer] [--bilder]
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
@@ -32,10 +32,12 @@ async function spiele(name) {
     }
     pruefe(false, 'kommt nicht zur Ruhe');
   }
+  // wischt über das Bild, bis sich der Blick um den Winkel gedreht hat
+  const wische = async (w) => { const l = -w / 2 * Math.min(g.w, 900); await p.evaluate(async ([a, d, yy]) => { const c = document.getElementById('bild'), e = (t, x, z) => z.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: yy, buttons: 1, bubbles: true, pointerType: 'touch' })); e('pointerdown', a, c); for (let i = 1; i <= 6; i++) e('pointermove', a + d * i / 6 + Math.sign(d) * 13, c); await new Promise((r) => setTimeout(r, 100)); e('pointerup', a + d, c); }, [g.w / 2 - l / 2, l, g.h * 0.12 + 40]); await uhr(1); };
   // sucht einen Bildpunkt, an dem das Ding wirklich anklickbar ist; schwenkt notfalls durch Wischen
   async function finde(id) {
-    for (const wisch of [0, -0.35, 0.7, 0.4, -1.2, -0.4]) {
-      if (wisch) { const x0 = g.w / 2 + wisch * g.w * -0.6, x1 = g.w / 2 + wisch * g.w * 0.6, y = g.h * 0.12 + 40; await p.evaluate(([a, b, yy]) => { const c = document.getElementById('bild'), e = (t, x, z) => z.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: yy, buttons: 1, bubbles: true, pointerType: 'touch' })); e('pointerdown', a, c); for (let i = 1; i <= 5; i++) e('pointermove', a + (b - a) * i / 5, c); e('pointerup', b, c); }, [x0, x1, y]); await uhr(1); }
+    for (const neben of [null, 0, 0.18, -0.18, 0.35, -0.35]) {
+      if (neben !== null) await wische(neben + await p.evaluate((d) => { const z = __spiel.welt.ziele[d], o = z.netz.position.clone(), k = __spiel.kam.position; if (d === 'meer') o.set(-26, 4, -78); else z.netz.getWorldPosition(o); const w = Math.atan2(o.x - k.x, k.z - o.z) - __spiel.blick; return Math.atan2(Math.sin(w), Math.cos(w)); }, id));
       const o = await p.evaluate((d) => { const m = __spiel.ort(d); let best = null; for (let y = 75; y < innerHeight - 95; y += 9) for (let x = 12; x < innerWidth - 10; x += 9) if (__spiel.treffer(x, y) === d && document.elementFromPoint(x, y)?.id === 'bild') { const q = Math.hypot(x - m.x, y - m.y); if (!best || q < best.q) best = { x, y, q }; } return best; }, id);
       if (o) return o;
     }
@@ -50,9 +52,9 @@ async function spiele(name) {
   }
   const dinge = () => p.evaluate(() => __spiel.zustand.dinge.join());
   const merker = () => p.evaluate(() => __spiel.zustand.merker);
-  async function insDorf(antwort, zahl) {
-    pruefe((await merker()).wegFrei, 'Weg ist nicht frei'); await mach('weg', 1); await uhr(1); pruefe(await sichtbar('#ende'), 'kein Ende');
-    const l = await p.evaluate(() => __spiel.logbuch); pruefe(l.zuletzt === antwort && l.gesehen.length === zahl, 'Logbuch falsch ' + JSON.stringify(l)); await bild('ende-' + antwort);
+  async function insDorf(antwort, zahl, weg = 'weg') {
+    pruefe((await merker())[weg + 'Frei'], 'Weg ist nicht frei'); await mach(weg, 1); await uhr(1); await bild('ende-' + antwort); pruefe(await sichtbar('#ende'), 'kein Ende');
+    const l = await p.evaluate(() => __spiel.logbuch); pruefe(l.zuletzt === antwort && l.gesehen.length === zahl, 'Logbuch falsch ' + JSON.stringify(l));
   }
 
   await p.goto(`${adresse}&grafik=${g.g}`); await p.waitForFunction(() => window.__spiel, null, { timeout: 90000 }); await bild('titel');
@@ -63,6 +65,11 @@ async function spiele(name) {
   // Zoomen: Mausrad oder zwei Finger, danach zurück
   const zoome = (f) => p.evaluate(([t, k]) => { const c = document.getElementById('bild'), X = innerWidth / 2, Y = innerHeight / 2; if (!t) { for (let i = 0; i < 6; i++) c.dispatchEvent(new WheelEvent('wheel', { deltaY: k > 1 ? -100 : 120, clientX: X, clientY: Y, bubbles: true, cancelable: true })); return; } const e = (n, id, d) => c.dispatchEvent(new PointerEvent(n, { pointerId: id, pointerType: 'touch', clientX: X + d, clientY: Y, buttons: 1, bubbles: true })), a = k > 1 ? 40 : 40 / k; e('pointerdown', 91, -a); e('pointerdown', 92, a); for (let i = 1; i <= 6; i++) { const d = a * (1 + (k - 1) * i / 6); e('pointermove', 91, -d); e('pointermove', 92, d); } e('pointerup', 91, 0); e('pointerup', 92, 0); }, [!!g.touch, f]);
   await zoome(2.4); await uhr(1); pruefe(await p.evaluate(() => __spiel.zoom.z) > 1.8, 'Heranzoomen geht nicht'); await bild('nah'); await zoome(0.2); await uhr(1); pruefe(await p.evaluate(() => __spiel.zoom.z) < 1, 'Herauszoomen geht nicht'); await bild('fern'); await p.evaluate(() => { __spiel.zoom.ziel = 1; }); await uhr(1);
+
+  // Einmal ringsum: Der Blick lässt sich beliebig weit drehen, die Kompassrose bringt ihn zurück
+  await wische(-2); await wische(-2); await wische(-2); await wische(-2); pruefe(Math.abs(await p.evaluate(() => __spiel.gedreht)) > 6.3, 'Rundumblick geht nicht ganz herum'); await imBild('#k-kompass'); await druecke('#k-kompass'); await uhr(3); pruefe(Math.abs(await p.evaluate(() => __spiel.blick)) < 0.12, 'Kompass bringt den Blick nicht zurück');
+  // Späße: ansprechbar und ohne Wirkung auf den Spielstand
+  const vorSpass = JSON.stringify([await merker(), await dinge()]); for (const s of ['krabbe', 'liege', 'flasche', 'berg']) { await mach(s, 1); if (s === 'krabbe') await mach(s, 1); await bild(s); } pruefe(JSON.stringify([await merker(), await dinge()]) === vorSpass, 'Spaß verändert den Spielstand'); await druecke('#k-kompass'); await uhr(3);
 
   // 1. Naturdenkmal
   let einmal = 0;
@@ -90,6 +97,12 @@ async function spiele(name) {
   await p.mouse.move(zx(kl.x - 60), zy(kl.y - 45)); await p.mouse.down(); for (let i = 0; i <= 10; i++) await p.mouse.move(zx(kl.x + (i % 2 ? 60 : -60)), zy(kl.y - 45 + i * 9), { steps: 5 }); await p.mouse.up();
   await uhr(1); await bisRuhe(); pruefe((await merker()).felsWeg, 'Fels nicht radiert'); await insDorf('klecks', 3);
 
+  // 4. Umweg: gestrichelten Pfad auf der Karte nachziehen
+  await druecke('#ende button'); await bisRuhe(); await mach('pfad', 1); pruefe(!(await sichtbar('#ende')), 'Pfad war gestrichelt begehbar'); await bild('pfad-gestrichelt'); await druecke('#k-hilfe'); await druecke(p.locator('#notiz button', { hasText: 'gestrichelte' })); await imBild('#notiz'); await druecke(p.locator('#notiz button', { hasText: 'Danke' }));
+  await mach('feuer', 1); await mach('kartenrohr', 1); pruefe(await dinge() === 'kohle,karte', 'Kohle fehlt: ' + await dinge()); await mach('pfad', 'karte'); await uhr(0.3); pruefe(await sichtbar('#kartenblick'), 'Karte öffnet nicht');
+  { const r = await p.locator('#kartenbild').boundingBox(), q = r.width / 1200, l = await p.evaluate(() => __spiel.pfadPunkte()); await p.mouse.move(r.x + l[0][0] * q, r.y + l[0][1] * q); await p.mouse.down(); for (const [i, [x, y]] of l.entries()) { await p.mouse.move(r.x + x * q, r.y + y * q, { steps: 2 }); if (i === 14) await bild('karte-pfad'); } await p.mouse.up(); }
+  await uhr(1); await bisRuhe(); pruefe((await merker()).pfadFrei, 'Pfad nicht verbunden'); await insDorf('umweg', 4, 'pfad');
+
   // gesicherten Platz laden
   await druecke('#ende button'); await bisRuhe(); await druecke('#k-menue'); await druecke(p.locator('#menue button', { hasText: 'Laden' }).first()); await uhr(0.5); pruefe((await merker()).szene === 'denkmal' && !(await merker()).wegFrei, 'Platz 1 falsch geladen');
   pruefe(await p.evaluate(() => __spiel.stimmen) > 40, 'Figuren sprechen nicht: ' + await p.evaluate(() => __spiel.stimmen));
@@ -97,5 +110,5 @@ async function spiele(name) {
 }
 
 let schlecht = 0;
-await Promise.all((wunsch.length ? wunsch : Object.keys(geraete)).map(async (n) => { const t = Date.now(); try { await spiele(n); console.log(`${n}: alle drei Verläufe bis zum Ende gespielt (${Math.round((Date.now() - t) / 1000)} s)`); } catch (e) { schlecht++; console.error('FEHLER', e.message.slice(0, 700)); } }));
+await Promise.all((wunsch.length ? wunsch : Object.keys(geraete)).map(async (n) => { const t = Date.now(); try { await spiele(n); console.log(`${n}: alle vier Verläufe bis zum Ende gespielt (${Math.round((Date.now() - t) / 1000)} s)`); } catch (e) { schlecht++; console.error('FEHLER', e.message.slice(0, 700)); } }));
 await browser.close(); server.close(); process.exit(schlecht ? 1 : 0);

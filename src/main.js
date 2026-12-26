@@ -10,7 +10,7 @@ import * as karte from './karte.js';
 import { baueStrand } from './welt/strand.js';
 
 const $ = (id) => document.getElementById(id), an = (e, x = true) => { e.hidden = !x; };
-const VERSION = '0.4.0', frage = new URLSearchParams(location.search), test = frage.has('test');
+const VERSION = '0.5.0', frage = new URLSearchParams(location.search), test = frage.has('test');
 const beruehrung = matchMedia('(pointer: coarse)').matches, klein = Math.min(screen.width, screen.height) < 600;
 const option = { grafik: beruehrung && klein ? 'niedrig' : 'mittel', ton: true, stimmen: 'laut', ...(speicher.lies('optionen') || {}) };
 if (['niedrig', 'mittel', 'hoch'].includes(frage.get('grafik'))) option.grafik = frage.get('grafik');
@@ -25,6 +25,7 @@ const lauf = (dauer, f) => new Promise((ok) => warten.push({ s: dauer, dauer, f,
 function uhr(dt) { for (const w of [...warten]) { w.s -= dt; w.f?.(Math.min(1, 1 - Math.max(0, w.s) / w.dauer)); if (w.s <= 0) { warten.splice(warten.indexOf(w), 1); w.ok(); } } }
 
 // ---------- Kamera ----------
+const WELT_OBEN = new THREE.Vector3(0, 1, 0);
 const kz = { ort: new THREE.Vector3(), blick: new THREE.Vector3(), w: 40 }, ki = { ort: new THREE.Vector3(), blick: new THREE.Vector3(), w: 40 };
 let kameraName = 'total', schwenk = 0, schwenkZ = 0;
 // Zoom: Die Kamera fährt auf einen Punkt der Welt zu, der dabei an seiner Stelle im Bild bleibt. 1 = Übersicht
@@ -38,23 +39,36 @@ function kameraZiel() {
   const eng = Math.max(0, 1.45 - a);
   if (kameraName === 'total') {
     const h = welt.figuren.bastian.obj.position, mit = Math.min(1, 0.1 + eng * 1.1);
-    kz.blick.x += (h.x - 0.5) * mit * 0.85; kz.ort.x += (h.x - 0.5) * mit * 0.5; kz.ort.z += Math.min(eng, 0.95) * 2.6; kz.ort.y += eng * 0.7; kz.w = w + Math.min(eng, 0.95) * 13;
-    const d = kz.blick.clone().sub(kz.ort).applyAxisAngle(new THREE.Vector3(0, 1, 0), -schwenk); kz.blick.copy(kz.ort).add(d);
+    // Rundumblick: Je weiter sich der Blick nach hinten dreht, desto weniger folgt er Bastian, und die Kamera rückt nach vorn, damit hinter ihr Platz ist
+    const vorn = Math.max(0, Math.cos(schwenk)), weg = Math.min(eng, 0.95) * 2.6, rund = (1 - Math.cos(schwenk)) / 2;
+    kz.blick.x += (h.x - 0.5) * mit * 0.85 * vorn; kz.ort.x += (h.x - 0.5) * mit * 0.5 * vorn; kz.w = w + Math.min(eng, 0.95) * 13;
+    const d = kz.blick.clone().sub(kz.ort).applyAxisAngle(WELT_OBEN, -schwenk); d.y += 1.15 * rund; kz.ort.y += eng * 0.7 * vorn; kz.blick.y += eng * 0.7 * vorn;
+    kz.ort.x -= Math.sin(schwenk) * (1.6 + weg); kz.ort.z += weg * Math.cos(schwenk) - rund * 3.6; kz.blick.copy(kz.ort).add(d);
   } else { kz.w = w + Math.min(eng, 1) * 17; const d = kz.ort.clone().sub(kz.blick); kz.ort.copy(kz.blick).addScaledVector(d, 1 + Math.min(eng, 1) * 0.28); }
 }
 const zw = new THREE.Vector3(); let zoomt = 0; // solange gezoomt wird, folgt die Kamera sofort
 function zoome(dt) { // rückt das Kameraziel heran, folgt Bastian beim Laufen und bleibt über dem Sand
-  const k = Math.min(1, dt * 12), z = zoom, nur = kameraName === 'total'; z.z += (z.ziel - z.z) * k; z.neig += (z.neigZ - z.neig) * k; if (!nur || Math.abs(z.z - 1) < 0.002) return;
+  const k = Math.min(1, dt * 12), z = zoom, nur = kameraName === 'total'; z.z += (z.ziel - z.z) * k; z.neig += (z.neigZ - z.neig) * k; if (!nur) return; if (Math.abs(z.z - 1) < 0.002) { kz.blick.y += z.neig * kz.blick.distanceTo(kz.ort); return; }
   if (gang && z.ziel > 1.1) { const b = welt.figuren.bastian.obj.position; z.punkt.lerp(zw.set(b.x, b.y + 1.1, b.z), 1 - Math.exp(-dt * 1.8)); }
   const mitte = z.z < 1 ? kz.blick : z.punkt; zw.copy(mitte).sub(kz.ort).multiplyScalar(1 - 1 / z.z); if (gang || z.folgt) { z.folgt = z.ziel > 1.1; } kz.ort.add(zw); kz.blick.add(zw);
   if (z.folgt && z.z > 1) { const q = Math.min(1, z.z - 1); zw.copy(z.punkt).sub(kz.ort).setLength(kz.blick.distanceTo(kz.ort)).add(kz.ort); kz.blick.lerp(zw, q * 0.85); }
   kz.blick.y += z.neig * kz.blick.distanceTo(kz.ort); const boden = hoeheAn(kz.ort.x, kz.ort.z) + 0.75; if (kz.ort.y < boden) { kz.blick.y += (boden - kz.ort.y) * 0.4; kz.ort.y = boden; }
 }
+// Die Blickrichtung wird als Winkel nachgeführt: Beim Zurückdrehen um 180 Grad läuft der Blick sonst durch die Kamera hindurch
+const winkel = (o, b) => { const x = b.x - o.x, y = b.y - o.y, z = b.z - o.z, w = Math.hypot(x, z); return { a: Math.atan2(x, -z), n: Math.atan2(y, w), l: Math.hypot(w, y) }; }, rundum = (d) => Math.atan2(Math.sin(d), Math.cos(d));
+const kw = { a: 0, n: 0, l: 10 };
 function kamera(dt, sofort) {
-  schwenk += (schwenkZ - schwenk) * Math.min(1, dt * 8); kameraZiel(); zoome(dt);
-  const k = sofort ? 1 : 1 - Math.exp(-dt * (zoomt > ganzeZeit ? 14 : 3.4)); ki.ort.lerp(kz.ort, k); ki.blick.lerp(kz.blick, k); ki.w += (kz.w - ki.w) * k;
+  if (!druck && !zwei) { schwenkZ += schwung * dt; schwung *= Math.exp(-dt * 3.2); if (Math.abs(schwung) < 0.02) schwung = 0; if (tasten) schwenkZ += tasten * dt * 1.7; }
+  if (zurueck && Math.abs(schwenkZ - schwenk) < 0.01) { schwenk = schwenkZ = rundum(schwenkZ); zurueck = false; }
+  const direkt = zoomt > ganzeZeit; schwenk += (schwenkZ - schwenk) * (sofort ? 1 : 1 - Math.exp(-dt * (direkt ? 22 : zurueck ? 4 : 9))); kameraZiel(); zoome(dt);
+  const k = sofort ? 1 : 1 - Math.exp(-dt * (direkt || schwung || tasten ? 14 : 3.4)), z = winkel(kz.ort, kz.blick); ki.ort.lerp(kz.ort, k); kw.a = rundum(kw.a + rundum(z.a - kw.a) * k); kw.n += (z.n - kw.n) * k; kw.l += (z.l - kw.l) * k; ki.w += (kz.w - ki.w) * k;
+  ki.blick.set(ki.ort.x + Math.sin(kw.a) * Math.cos(kw.n) * kw.l, ki.ort.y + Math.sin(kw.n) * kw.l, ki.ort.z - Math.cos(kw.a) * Math.cos(kw.n) * kw.l);
   kam.position.copy(ki.ort); kam.position.x += Math.sin(ganzeZeit * 0.23) * 0.05; kam.position.y += Math.sin(ganzeZeit * 0.31) * 0.03; kam.fov = ki.w; kam.aspect = innerWidth / innerHeight; kam.updateProjectionMatrix(); kam.lookAt(ki.blick);
+  welt.blickt?.(ki.ort.x + Math.sin(kw.a) * 12, ki.ort.z - Math.cos(kw.a) * 12); $('k-kompass').firstElementChild.style.transform = `rotate(${-kw.a}rad)`;
 }
+let schwung = 0, tasten = 0, zurueck = false; // Nachlauf beim Wischen, Pfeiltasten, Rückweg zur Ausgangsansicht
+function ansichtZurueck() { schwung = 0; schwenkZ = Math.round(schwenkZ / (2 * Math.PI)) * 2 * Math.PI; zurueck = true; Object.assign(zoom, { ziel: 1, neigZ: 0, folgt: false }); }
+const drehOhneWeg = () => { schwung = 0; zurueck = false; schwenkZ = rundum(schwenkZ); schwenk = rundum(schwenk); };
 
 // ---------- Laufen ----------
 let gang = null; const tritt = (...t) => { welt.spuren.tritt(...t); klang.spiel('schritt'); };
@@ -75,6 +89,14 @@ function laufe(dt) {
   drehe(o, x + (x - o.position.x) * 20, z + (z - o.position.z) * 20, dt); o.position.set(x, hoeheAn(x, z), z); B.geht = Math.min(1, B.geht + dt * 7);
 }
 
+// Steht Bastian außerhalb des Bildes, kommt er dicht neben dem Bildrand herein, statt erst quer über den Strand zu laufen
+const pv = new THREE.Vector3(), imBlick = (x, z) => { pv.set(x, hoeheAn(x, z) + 1, z).project(kam); return pv.z < 1 && Math.abs(pv.x) < 1.12 && Math.abs(pv.y) < 1.5; };
+function ausDemOff(x, z) {
+  const o = welt.figuren.bastian.obj.position; if (kameraName !== 'total' || imBlick(o.x, o.z) || !imBlick(x, z) || Math.hypot(o.x - x, o.z - z) < 5) return; let best = null;
+  for (let i = 0; i < 24; i++) for (const r of [2, 3, 4, 5, 6]) { const a = i / 24 * 6.283, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, q = r + 0.3 * Math.hypot(px - o.x, pz - o.z); if (!welt.erlaubt(px, pz) || imBlick(px, pz) || Math.hypot(px - ki.ort.x, pz - ki.ort.z) < 1.6 || (best && q >= best.q)) continue; best = { x: px, z: pz, q }; }
+  if (best) { o.set(best.x, hoeheAn(best.x, best.z), best.z); welt.spuren.pause?.(); }
+}
+
 // ---------- Bühne: das, was die Logik auslöst ----------
 let weiterF = null, gesprochen = 0;
 const buehne = {
@@ -88,11 +110,12 @@ const buehne = {
   waehle(texte) { return new Promise((ok) => { const w = $('wahl'); w.replaceChildren(...texte.map((t, i) => el('button', t, (e) => { e.stopPropagation(); an(w, false); ok(i); }))); an(w); hud(); }); },
   geaendert() { taschen(); },
   async szene(n) { speicher.schreib('heikel', 1); try { await this.wechsel(n); await warte(0.3); } finally { speicher.weg('heikel'); } }, // bleibt das Bild hier hängen, nimmt der nächste Start den einfacheren Grafikweg
-  async wechsel(n) { if (n !== 'schranke') klang.spiel('puff'); await welt.szeneSpiel(n, lauf); welt.zeige(spiel.z.merker.szene ? { ...spiel.z.merker, felsWeg: spiel.z.merker.felsWeg || n === 'abreise' || n === 'radiert', wegFrei: spiel.z.merker.wegFrei || n === 'schranke' } : { szene: '', felsWeg: n === 'radiert' }); },
-  async kamera(n) { kameraName = n && welt.kameras[n] ? n : 'total'; schwenkZ = 0; zoom.neigZ = 0; if (n) await warte(0.45); },
+  async wechsel(n) { if (n !== 'schranke' && n !== 'pfad') klang.spiel('puff'); await welt.szeneSpiel(n, lauf); welt.zeige(spiel.z.merker.szene ? { ...spiel.z.merker, felsWeg: spiel.z.merker.felsWeg || n === 'abreise' || n === 'radiert', wegFrei: spiel.z.merker.wegFrei || n === 'schranke', pfadFrei: spiel.z.merker.pfadFrei || n === 'pfad' } : { ...spiel.z.merker, felsWeg: spiel.z.merker.felsWeg || n === 'radiert', pfadFrei: spiel.z.merker.pfadFrei || n === 'pfad' }); },
+  async kamera(n) { kameraName = n && welt.kameras[n] ? n : 'total'; if (n) { drehOhneWeg(); schwenkZ = 0; zoom.neigZ = 0; } if (n) await warte(0.45); },
+  async gag(n) { welt.gag?.(n); },
   async klang(n) { klang.spiel(n); if (n === 'glocke') { welt.laeute(); await warte(0.7); } },
   karte: (modus) => karteAuf(modus),
-  async ende() { await gehe(...(welt.st.wegFrei ? [5.4, -2.4] : [4.6, -1])); endeZeigen(); }
+  async ende() { if (spiel.z.merker.route === 'umweg') { kameraName = 'pfad'; await gehe(...welt.pfadEnde); endeZeigen(); return; } await gehe(...(welt.st.wegFrei ? [5.4, -2.4] : [4.6, -1])); endeZeigen(); }
 };
 
 async function tue(f) { // führt eine Handlung aus und speichert danach
@@ -106,7 +129,7 @@ function fehler(e) { an($('laden')); $('laden').textContent = 'Hier ist etwas sc
 async function handle(id, was) {
   await tue(async () => {
     const z = welt.ziele[id], ort = new THREE.Vector3(); z.netz.getWorldPosition(ort);
-    if (!(z.weit && was === 'ansehen')) await gehe(...z.steh, ort);
+    if (!(z.weit && was === 'ansehen')) { ausDemOff(...z.steh); await gehe(...z.steh, ort); }
     const B = welt.figuren.bastian.obj.position, F = welt.figuren[id]; if (F && id === 'enno') await Promise.race([lauf(0.5, () => drehe(F.obj, B.x, B.z, 0.03, 8)), warte(0.5)]);
     gewaehlt = null; tascheAuf = false; taschen(); await spiel.aktion(id, was);
   });
@@ -116,11 +139,12 @@ async function handle(id, was) {
 const bilder = { // kleine Zeichnungen für den Tascheninhalt, 64 mal 64
   karte: '<path d="M10 15q9-5 17-1t17-1 12-1v33q-7-2-13 1t-16 0-17 2z" fill="#f1dfae" stroke="#3a2614" stroke-width="2" stroke-linejoin="round"/><path d="M27 14v33M43 13v34" stroke="#b89a62" stroke-width="1.4"/><path d="M17 27q3-7 11-6t13 0 9 7-5 10-15 3-13-14z" fill="#c9d3a0" stroke="#3a2614" stroke-width="1.5"/><path d="M22 34q5-7 11-3t8-3" fill="none" stroke="#a8322a" stroke-width="2" stroke-dasharray="3.4 2.4" stroke-linecap="round"/><path d="M42 25l4 4m0-4l-4 4" stroke="#a8322a" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="33" cy="26" rx="3.4" ry="2.8" fill="#10111c"/><path d="M5 11q0-3 4-3h3v42q0 4-3 4t-4-4z" fill="#dcc58c" stroke="#3a2614" stroke-width="2"/><path d="M53 9h2q4 0 4 4v36q0 4-3 4t-3-3z" fill="#dcc58c" stroke="#3a2614" stroke-width="2"/>',
   zwieback: '<ellipse cx="33" cy="51" rx="23" ry="5" fill="#000" opacity=".16"/><path d="M8 27q0-9 9-9h30q9 0 9 9v12q0 9-9 9H17q-9 0-9-9z" fill="#a5662a" stroke="#4a2a10" stroke-width="2"/><path d="M8 24q0-9 9-9h30q9 0 9 9v9q0 9-9 9H17q-9 0-9-9z" fill="#e2ab5e" stroke="#4a2a10" stroke-width="2"/><path d="M13 23q0-4 5-4h26" stroke="#f7d79a" stroke-width="3" fill="none" stroke-linecap="round"/><g fill="#8a5220"><circle cx="19" cy="25" r="1.8"/><circle cx="28" cy="25" r="1.8"/><circle cx="37" cy="25" r="1.8"/><circle cx="46" cy="25" r="1.8"/><circle cx="19" cy="34" r="1.8"/><circle cx="28" cy="34" r="1.8"/><circle cx="37" cy="34" r="1.8"/><circle cx="46" cy="34" r="1.8"/></g><path d="M56 27l-6 2 3 4-5 3" stroke="#8a5220" stroke-width="1.6" fill="none"/>',
+  kohle: '<ellipse cx="31" cy="54" rx="22" ry="4" fill="#000" opacity=".16"/><path d="M52 9q5 1 4 6L27 45l-7-7z" fill="#8a5a30" stroke="#2c190b" stroke-width="2" stroke-linejoin="round"/><path d="M42 20l6-6M37 30l9-9" stroke="#c58d57" stroke-width="2" stroke-linecap="round"/><path d="M31 27l8 8-14 14-14 5 5-14z" fill="#17120f" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/><path d="M24 40l7-7M19 46l4-4" stroke="#6b6460" stroke-width="1.6" stroke-linecap="round"/><path d="M9 57q9-3 16 0t18-2" stroke="#17120f" stroke-width="2.6" fill="none" stroke-linecap="round"/>',
   brot: '<ellipse cx="32" cy="52" rx="19" ry="5" fill="#000" opacity=".16"/><path d="M12 34q-1-13 9-18t21 0 11 18-9 17-20 1-12-18z" fill="#ead3a4" stroke="#4a2f16" stroke-width="2"/><path d="M19 25q5-7 13-6" stroke="#fff3d2" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M18 38q6-5 12 0t13-3M25 45q8 3 15-2M36 26q6 1 8 6" stroke="#b18e58" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M44 41q5 1 7-3-1 8-7 11z" fill="#4c4a50" opacity=".7"/>'
 };
 const beutel = '<path d="M14 25Q17 5 32 5t18 20" fill="none" stroke="#5b371b" stroke-width="4"/><path d="M8 25h48l3 25q1 8-8 8H13q-9 0-8-8z" fill="#a86f3f" stroke="#2c190b" stroke-width="2.2" stroke-linejoin="round"/><path d="M7 22h50v13q0 11-12 11H19Q7 46 7 35z" fill="#c58d57" stroke="#2c190b" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 26v9q0 6 8 6h24q8 0 8-6v-9" fill="none" stroke="#8a5a30" stroke-width="1.5" stroke-dasharray="3 2.4"/><rect x="28" y="34" width="8" height="18" rx="2" fill="#7b4c27" stroke="#2c190b" stroke-width="1.8"/><circle cx="32" cy="45" r="4" fill="none" stroke="#f0bd55" stroke-width="2.4"/>', bildchen = (k) => `<svg viewBox="0 0 64 64" aria-hidden="true">${k}</svg>`;
 function hud() {
-  const frei = bereit && !beschaeftigt && !offen(); an($('oben'), frei); an($('k-tasche'), frei); an($('tasche'), frei && tascheAuf); if (!frei) { an($('schildchen'), false); $('marken').replaceChildren(); }
+  const frei = bereit && !beschaeftigt && !offen(); an($('oben'), frei); an($('k-tasche'), frei); an($('k-kompass'), frei); an($('tasche'), frei && tascheAuf); if (!frei) { an($('schildchen'), false); $('marken').replaceChildren(); }
 }
 const offen = () => ['titel', 'menue', 'ende', 'kartenblick'].some((i) => !$(i).hidden);
 let tascheAuf = false, zuvor = 0;
@@ -154,24 +178,28 @@ const zoombar = () => bereit && !beschaeftigt && !offen();
 const spanne = () => { const [a, b] = [...finger.values()]; return { d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
 addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch' || e.target !== $('bild')) return; finger.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (finger.size === 2 && zoombar()) { const s = spanne(); zwei = { ...s, z: zoom.ziel, sz: schwenkZ, nz: zoom.neigZ }; schliesse(); an($('tipp'), false); } if (finger.size > 1) druck = null; });
 addEventListener('pointermove', (e) => { if (!finger.has(e.pointerId)) return; finger.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (!zwei || finger.size !== 2 || !zoombar()) return; const s = spanne(); zoomt = ganzeZeit + 0.3; zoomAuf(zwei.z * s.d / zwei.d, zwei.x, zwei.y); schwenkeUm(s.x - zwei.x, s.y - zwei.y, zwei.sz, zwei.nz); });
-for (const art of ['pointerup', 'pointercancel']) addEventListener(art, (e) => { finger.delete(e.pointerId); if (finger.size < 2) zwei = null; });
-$('bild').addEventListener('wheel', (e) => { e.preventDefault(); if (!zoombar()) return; schliesse(); zoomt = ganzeZeit + 0.3; const w = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaY; zoomAuf(zoom.ziel * Math.exp(-Math.max(-120, Math.min(120, w)) * (e.ctrlKey ? 0.011 : 0.0016)), e.clientX, e.clientY); }, { passive: false }); // ctrlKey: zwei Finger auf dem Touchpad
+for (const art of ['pointerup', 'pointercancel']) addEventListener(art, (e) => { finger.delete(e.pointerId); if (finger.size < 2 && zwei) { zwei = null; schwung = 0; } });
+$('bild').addEventListener('wheel', (e) => { e.preventDefault(); if (!zoombar()) return; schliesse(); if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { schwenkeUm(-e.deltaX, 0, schwenkZ, zoom.neigZ); schwung = 0; return; } zoomt = ganzeZeit + 0.3; const w = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaY; zoomAuf(zoom.ziel * Math.exp(-Math.max(-120, Math.min(120, w)) * (e.ctrlKey ? 0.011 : 0.0016)), e.clientX, e.clientY); }, { passive: false }); // ctrlKey: zwei Finger auf dem Touchpad
 let geste = 1; addEventListener('gesturestart', (e) => { e.preventDefault(); geste = zoom.ziel; }); addEventListener('gesturechange', (e) => { e.preventDefault(); if (!finger.size && zoombar()) { zoomt = ganzeZeit + 0.3; zoomAuf(geste * e.scale, e.clientX, e.clientY); } }); // Touchpad in Safari
-function schwenkeUm(dx, dy, s0, n0) { const f = 1 / Math.sqrt(Math.max(1, zoom.ziel)); schwenkZ = Math.max(-0.75, Math.min(0.75, s0 - dx / innerWidth * 1.1 * f)); if (zoom.ziel > 1.05) zoom.neigZ = Math.max(-0.35, Math.min(0.35, n0 + dy / innerHeight * 0.9 * f)); }
-$('bild').addEventListener('pointerdown', (e) => { klang.starte(); druck = { x: e.clientX, y: e.clientY, s: schwenkZ, n: zoom.neigZ, zog: false }; });
+function schwenkeUm(dx, dy, s0, n0) { // eine Bildbreite Wischen dreht um gut 110 Grad, der Kreis ist offen
+  const f = 1 / Math.sqrt(Math.max(1, zoom.ziel)), n = s0 - dx / Math.min(innerWidth, 900) * 2 * f; zurueck = false; zoomt = ganzeZeit + 0.12; const jetzt = performance.now(), dt = Math.max(4, jetzt - wischZeit) / 1000; wischZeit = jetzt; schwung += (Math.max(-3.5, Math.min(3.5, (n - schwenkZ) / dt)) - schwung) * Math.min(1, dt * 22); schwenkZ = n;
+  zoom.neigZ = Math.max(-0.35, Math.min(0.35, n0 + dy / innerHeight * 0.9 * f));
+}
+let wischZeit = 0; const losgelassen = () => { if (performance.now() - wischZeit > 90) schwung = 0; };
+$('bild').addEventListener('pointerdown', (e) => { klang.starte(); schwung = 0; druck = { x: e.clientX, y: e.clientY, s: schwenkZ, n: zoom.neigZ, zog: false }; });
 addEventListener('pointermove', (e) => {
-  if (druck && e.buttons) { const d = e.clientX - druck.x, h = e.clientY - druck.y; if (Math.abs(d) > 12 || (zoom.ziel > 1.05 && Math.abs(h) > 12)) druck.zog = true; if (druck.zog && !beschaeftigt && bereit) { an($('tipp'), false); schliesse(); schwenkeUm(d, h, druck.s, druck.n); } return; }
+  if (druck && e.buttons) { const d = e.clientX - druck.x, h = e.clientY - druck.y; if (!druck.zog && Math.hypot(d, h) > 12) { druck.zog = true; druck.x = e.clientX; druck.y = e.clientY; return; } if (druck.zog && !beschaeftigt && bereit) { an($('tipp'), false); schliesse(); schwenkeUm(d, h, druck.s, druck.n); } return; }
   if (e.pointerType !== 'mouse' || !bereit || beschaeftigt || offen() || e.target !== $('bild')) { an($('schildchen'), false); return; }
   const id = treffer(e.clientX, e.clientY), s = $('schildchen'); $('bild').style.cursor = id ? 'pointer' : 'default'; an(s, !!id && $('blase').hidden); if (id) { s.textContent = gewaehlt ? `${daten.gegenstaende[gewaehlt].name} benutzen mit ${spiel.name(id)}` : spiel.name(id); s.style.left = e.clientX + 'px'; s.style.top = Math.max(40, e.clientY) + 'px'; }
 });
 $('bild').addEventListener('pointerup', (e) => {
-  const d = druck; druck = null; if (!d || d.zog || !bereit) return; if (beschaeftigt) { weiterF?.(); return; } if (offen()) return;
+  const d = druck; druck = null; losgelassen(); if (!d || d.zog || !bereit) return; if (beschaeftigt) { weiterF?.(); return; } if (offen()) return;
   const id = treffer(e.clientX, e.clientY), warOffen = !$('blase').hidden; schliesse();
   if (id && e.button === 2) return handle(id, 'ansehen');
   if (id && gewaehlt) return handle(id, gewaehlt);
   if (id) return blase(id, e.clientX, e.clientY);
   if (warOffen) return; if (gewaehlt || tascheAuf) { gewaehlt = null; tascheAuf = false; taschen(); return; }
-  const p = bodenPunkt(e.clientX, e.clientY); if (p && welt.erlaubt(p.x, p.z)) { schwenkZ = 0; zoom.neigZ = 0; zoom.folgt = true; gehe(p.x, p.z); }
+  const p = bodenPunkt(e.clientX, e.clientY); if (p && welt.erlaubt(p.x, p.z)) { zoom.folgt = true; ausDemOff(p.x, p.z); gehe(p.x, p.z); }
 });
 addEventListener('pointercancel', () => { druck = null; });
 // sonst löst dieselbe Berührung noch einen Klick auf der gerade geöffneten Blase aus
@@ -183,12 +211,17 @@ addEventListener('keydown', (e) => {
   if ((e.key === ' ' || e.key === 'Enter') && weiterF) { e.preventDefault(); weiterF(); } else if (e.key === ' ' && bereit && !beschaeftigt && !offen()) { e.preventDefault(); zeigen(); }
   else if (e.key === 'Escape') { if (!$('menue').hidden) menueZu(); else if (!$('kartenblick').hidden) $('k-karte-zu').click(); else { schliesse(); gewaehlt = null; tascheAuf = false; spiel && taschen(); } }
   else if ((e.key === 'i' || e.key === 't') && bereit && !beschaeftigt && !offen()) $('k-tasche').click();
+  else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && zoombar()) { schliesse(); zurueck = false; tasten = e.key === 'ArrowLeft' ? -1 : 1; }
+  else if (e.key === 'Home' && zoombar()) ansichtZurueck();
   else if ((e.key === '+' || e.key === '-') && zoombar()) zoomAuf(zoom.ziel * (e.key === '+' ? 1.25 : 0.8), innerWidth / 2, innerHeight / 2);
   else if (/^[1-9]$/.test(e.key) && !$('wahl').hidden) $('wahl').children[e.key - 1]?.click();
 });
 
+addEventListener('keyup', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') tasten = 0; }); addEventListener('blur', () => { tasten = 0; });
+$('k-kompass').onclick = () => { schliesse(); ansichtZurueck(); };
+
 const v3 = new THREE.Vector3();
-function bildort(id) { welt.ziele[id].netz.getWorldPosition(v3); if (id === 'meer') v3.set(-26, 4, -78); if (id === 'weg') v3.y += 0.8; v3.project(kam); return { x: (v3.x + 1) / 2 * innerWidth, y: (1 - v3.y) / 2 * innerHeight, da: v3.z < 1 && Math.abs(v3.x) < 1 && Math.abs(v3.y) < 1 }; }
+function bildort(id) { welt.ziele[id].netz.getWorldPosition(v3); if (id === 'meer') v3.set(-26, 4, -78); if (id === 'weg') v3.y += 0.8; if (welt.ziele[id].marke) v3.set(...welt.ziele[id].marke); v3.project(kam); return { x: (v3.x + 1) / 2 * innerWidth, y: (1 - v3.y) / 2 * innerHeight, da: v3.z < 1 && Math.abs(v3.x) < 1 && Math.abs(v3.y) < 1 }; }
 let zeigenBis = 0;
 function zeigen() { schliesse(); zeigenBis = ganzeZeit + 4; }
 function markenZeichnen() {
@@ -197,21 +230,23 @@ function markenZeichnen() {
 }
 $('k-zeigen').onclick = zeigen;
 $('k-hilfe').onclick = () => { const n = $('notiz'); if (!n.hidden) return an(n, false); schliesse(); notiz(false); };
-function notiz(mehr) { const h = spiel.hilfe(mehr), n = $('notiz'), o = el('ol'); o.append(...h.stufen.map((s) => el('li', s))); const r = el('div'); r.className = 'reihe'; if (h.mehr) r.append(el('button', 'Deutlicher, bitte', () => notiz(true))); r.append(el('button', 'Danke', () => an(n, false))); n.replaceChildren(el('h2', 'Randnotiz'), o, r); an(n); sichere(); }
+const umwegHilfe = () => daten.hilfeUmweg && spiel.z.merker.pfadGesehen;
+function notiz(mehr, liste) { const h = spiel.hilfe(mehr, liste), n = $('notiz'), o = el('ol'); o.append(...h.stufen.map((s) => el('li', s))); const r = el('div'); r.className = 'reihe'; if (h.mehr) r.append(el('button', 'Deutlicher, bitte', () => notiz(true, liste))); if (umwegHilfe()) r.append(el('button', liste ? 'Zurück zum Hauptweg' : 'Und der gestrichelte Pfad?', () => notiz(false, liste ? undefined : 'hilfeUmweg'))); r.append(el('button', 'Danke', () => an(n, false))); n.replaceChildren(el('h2', 'Randnotiz'), o, r); an(n); sichere(); }
 
 // ---------- Karte ----------
 let karteFertig = null, letzter = null, radiert = false;
 async function karteAuf(modus) {
-  if (modus === 'radieren' && !spiel.klecksFrei()) { await spiel.klecksGesperrt(); return; }
-  radiert = modus === 'radieren'; karte.vorbereiten(spiel.z.merker); karte.male($('kartenbild')); $('kartenblick').classList.toggle('radieren', radiert);
-  $('kartentext').textContent = radiert ? 'Reibe mit dem Brotradierer über den Klecks.' : 'Wer die Karte ändert, ändert die Insel.'; an($('kartenblick')); hud();
-  const geschafft = await new Promise((ok) => { karteFertig = ok; }); karteFertig = null; an($('kartenblick'), false); if (geschafft) await spiel.klecksWeg();
+  const arbeit = modus !== 'ansehen'; if (arbeit && !spiel.blattFrei(modus)) { await spiel.blattGesperrt(modus); return; }
+  radiert = arbeit && modus; karte.vorbereiten(spiel.z.merker); karte.male($('kartenbild')); $('kartenblick').classList.toggle('radieren', arbeit);
+  $('kartentext').textContent = { radieren: 'Reibe mit dem Brotradierer über den Klecks.', zeichnen: 'Ziehe mit der Kohle den gestrichelten Pfad nach.' }[modus] || 'Wer die Karte ändert, ändert die Insel.'; an($('kartenblick')); hud();
+  const geschafft = await new Promise((ok) => { karteFertig = ok; }); karteFertig = null; radiert = false; an($('kartenblick'), false); if (geschafft) await spiel.blattFertig(modus);
 }
 $('k-karte-zu').onclick = () => karteFertig?.(false);
 const kp = (e) => { const r = $('kartenbild').getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 1200, y: (e.clientY - r.top) / r.height * 840 }; };
-$('kartenbild').addEventListener('pointerdown', (e) => { if (!radiert) return; letzter = kp(e); try { e.target.setPointerCapture(e.pointerId); } catch { /* Testklick */ } if (!karte.amKlecks(letzter)) $('kartentext').textContent = 'Da ist nichts falsch. Jedenfalls nichts, was ich zugeben würde.'; });
+$('kartenbild').addEventListener('pointerdown', (e) => { if (!radiert) return; letzter = kp(e); try { e.target.setPointerCapture(e.pointerId); } catch { /* Testklick */ } if (!(radiert === 'zeichnen' ? karte.amPfad : karte.amKlecks)(letzter)) $('kartentext').textContent = 'Da ist nichts falsch. Jedenfalls nichts, was ich zugeben würde.'; });
 $('kartenbild').addEventListener('pointermove', (e) => {
   if (!letzter || !radiert || !karteFertig) return; const p = kp(e), nah = karte.amKlecks(p); if (Math.hypot(p.x - letzter.x, p.y - letzter.y) < 5) return;
+  if (radiert === 'zeichnen') { if (karte.amPfad(p)) { const offen = karte.zeichne(letzter, p); karte.male($('kartenbild')); klang.spiel('reiben'); $('kartentext').textContent = offen ? (offen === 1 ? 'Noch eine Lücke.' : `Noch ${['', '', 'zwei', 'drei', 'vier'][offen]} Lücken.`) : 'Verbunden.'; if (!offen) { radiert = false; const f = karteFertig; warte(0.7).then(() => f(true)); } } letzter = p; return; }
   if (nah) { const rest = karte.reibe(letzter, p); karte.male($('kartenbild')); klang.spiel('reiben'); $('kartentext').textContent = rest > 0.7 ? 'Es wird heller.' : 'Fast weg.'; if (rest < 0.3) { karte.raeumeRest(); karte.male($('kartenbild')); radiert = false; $('kartentext').textContent = 'Weg.'; const f = karteFertig; warte(0.7).then(() => f(true)); } } letzter = p;
 });
 addEventListener('pointerup', () => { letzter = null; });
@@ -232,16 +267,16 @@ function menue() {
 $('menue').onclick = (e) => { if (e.target === $('menue')) menueZu(); };
 
 function beginne(stand) { // lädt einen Stand in die laufende Welt
-  spiel.lade(stand); const [x, z] = stand.ort || welt.start, B = welt.figuren.bastian.obj; B.position.set(x, hoeheAn(x, z), z); B.rotation.y = 0; gang = null; gewaehlt = null; tascheAuf = false; zuvor = spiel.z.dinge.length; kameraName = 'total'; schwenkZ = 0; Object.assign(zoom, { ziel: 1, neigZ: 0, folgt: false }); welt.zeige(spiel.z.merker); if (stand.spuren) welt.spuren.lade(stand.spuren); else { welt.spuren.lade([]); welt.alteSpuren(); } taschen(); sichere(); hud();
+  spiel.lade(stand); const [x, z] = stand.ort || welt.start, B = welt.figuren.bastian.obj; B.position.set(x, hoeheAn(x, z), z); B.rotation.y = 0; gang = null; gewaehlt = null; tascheAuf = false; zuvor = spiel.z.dinge.length; kameraName = 'total'; schwenk = schwenkZ = schwung = 0; Object.assign(zoom, { ziel: 1, neigZ: 0, folgt: false }); welt.zeige(spiel.z.merker); if (stand.spuren) welt.spuren.lade(stand.spuren); else { welt.spuren.lade([]); welt.alteSpuren(); } taschen(); sichere(); hud();
 }
 async function neu() { spiel.neu(); spiel.z.spuren = undefined; beginne(spiel.sichere()); await tue(() => spiel.vorspann()); if (beruehrung || innerWidth < innerHeight) { an($('tipp')); await warte(6); an($('tipp'), false); } }
 const stimmen = () => { klang.stimmlaut(option.stimmen === 'leise' ? 0.45 : 1); if (option.stimmen !== 'aus' && option.ton) klang.vorrat(Object.keys(aufnahmen)); };
 function start(weiter) { klang.schalte(option.ton); klang.starte(); stimmen(); an($('titel'), false); if (weiter) { beginne(weiter); if (!weiter.vorspann) tue(() => spiel.vorspann()); } else neu(); }
 function endeZeigen() {
-  const p = $('ende').firstElementChild, a = spiel.z.merker.antwort, l = spiel.logbuch, u = el('ul'), n = Object.keys(daten.verlaeufe).filter((k) => !l.gesehen.includes(k)).length; sichere(); speicher.weg('auto');
-  for (const [k, v] of Object.entries(daten.verlaeufe)) { const li = el('li'); if (l.gesehen.includes(k)) { li.append(el('b', v.titel + (k === a ? ' (diesmal)' : '') + ': ')); li.append(v.satz); } else li.textContent = 'Eine Antwort, die Bastian noch nicht gegeben hat'; u.append(li); }
+  const p = $('ende').firstElementChild, a = spiel.logbuch.zuletzt, l = spiel.logbuch, u = el('ul'), n = Object.keys(daten.verlaeufe).filter((k) => !l.gesehen.includes(k)).length; sichere(); speicher.weg('auto');
+  for (const [k, v] of Object.entries(daten.verlaeufe)) { const li = el('li'); if (l.gesehen.includes(k)) { li.append(el('b', v.titel + (k === a ? ' (diesmal)' : '') + ': ')); li.append(v.satz); } else li.textContent = k === 'umweg' ? 'Ein Weg, den Bastian noch nicht gegangen ist' : 'Eine Antwort, die Bastian noch nicht gegeben hat'; u.append(li); }
   const r = el('div'); r.className = 'reihe'; r.append(el('button', 'Noch einmal spielen', () => { an($('ende'), false); neu(); }));
-  p.replaceChildren(el('h2', 'Der Weg ins Dorf ist frei'), el('p', n ? `Hier endet die Testversion. Enno hat ${n === 1 ? 'eine andere Antwort' : 'zwei andere Antworten'} noch nicht gehört, und jede verändert die Insel anders.` : 'Hier endet die Testversion. Du kennst jetzt alle drei Antworten. Enno auch.'), u, r); an($('ende')); hud();
+  p.replaceChildren(el('h2', a === 'umweg' ? 'Bastian verschwindet im Wald' : 'Der Weg ins Dorf ist frei'), el('p', n ? `Hier endet die Testversion. ${n === 1 ? 'Ein weiterer Ausgang wartet' : `${['', '', 'Zwei', 'Drei'][n]} weitere Ausgänge warten`} noch, und jeder verändert die Insel anders.` : 'Hier endet die Testversion. Du kennst jetzt alle vier Wege vom Strand. Enno auch.'), u, r); an($('ende')); hud();
 }
 
 // ---------- Schleife ----------
@@ -275,6 +310,6 @@ async function los() {
   let auto = speicher.lies('auto'); if (auto?.fertig) auto = null; let direkt = false; try { direkt = sessionStorage.getItem('insel-weiter'); sessionStorage.removeItem('insel-weiter'); } catch { /* egal */ }
   const k = $('titelknoepfe'); if (auto) k.append(el('button', 'Weiterspielen', () => start(auto))); k.append(el('button', 'Neues Spiel', () => start(null))); an($('laden'), false); an(k); if (direkt && auto) start(auto);
   if (!test) R.setAnimationLoop(bild);
-  window.__spiel = { VERSION, get stimmen() { return gesprochen; }, get pegel() { return klang.pegel(); }, schritt, male: () => R.render(szene, kam), ort: bildort, treffer, get zustand() { return spiel.z; }, get logbuch() { return spiel.logbuch; }, get beschaeftigt() { return beschaeftigt; }, info: () => ({ webgpu: !!R.backend.isWebGPUBackend, dreiecke: R.info.render.triangles, aufrufe: R.info.render.drawCalls, baum: welt.dreieckeBaum, ms: bildMs, pr }), bastian: () => welt.figuren.bastian.obj.position.toArray(), klecks: karte.klecksOrt, kam, welt, zoom };
+  window.__spiel = { VERSION, get stimmen() { return gesprochen; }, get pegel() { return klang.pegel(); }, schritt, male: () => R.render(szene, kam), ort: bildort, treffer, get zustand() { return spiel.z; }, get logbuch() { return spiel.logbuch; }, get beschaeftigt() { return beschaeftigt; }, info: () => ({ webgpu: !!R.backend.isWebGPUBackend, dreiecke: R.info.render.triangles, aufrufe: R.info.render.drawCalls, baum: welt.dreieckeBaum, ms: bildMs, pr }), bastian: () => welt.figuren.bastian.obj.position.toArray(), klecks: karte.klecksOrt, pfadPunkte: karte.pfadPunkte, get blick() { return kw.a; }, get gedreht() { return schwenkZ; }, dreh: (w) => { zurueck = false; schwenkZ = w; }, kam, welt, zoom };
 }
 los().catch((e) => { console.error(e); fehler(e); });

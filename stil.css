@@ -23,6 +23,8 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 #marken i::before { content: ""; display: block; width: 13px; height: 13px; margin: 0 auto 4px; border: 2px solid var(--gold); transform: rotate(45deg); background: rgba(142, 43, 34, .85); }
 
 #k-tasche { position: fixed; right: calc(14px + var(--r)); bottom: calc(14px + var(--u)); width: 76px; height: 76px; padding: 7px; border-radius: 50%; background: rgba(240, 226, 189, .94); box-shadow: 0 4px 14px rgba(0, 0, 0, .45); }
+#k-kompass { position: fixed; left: calc(14px + var(--l)); bottom: calc(14px + var(--u)); width: 64px; height: 64px; padding: 5px; border-radius: 50%; background: rgba(240, 226, 189, .94); box-shadow: 0 4px 14px rgba(0, 0, 0, .45); }
+#k-kompass svg { width: 100%; height: 100%; display: block; }
 #k-tasche svg { width: 100%; height: 100%; display: block; }
 #k-tasche.offen { background: var(--gold); }
 #k-tasche b { position: absolute; top: -3px; left: -3px; min-width: 26px; height: 26px; border-radius: 13px; background: var(--rot); color: #fff3d0; font: 700 16px/26px "Alegreya Sans", sans-serif; }
@@ -55,7 +57,7 @@ h2 { font: 400 30px/1.1 "IM Fell", serif; margin: 0 0 12px; text-wrap: balance; 
 .kartenrahmen { width: min(96vw, calc((100vh - 170px) * 1.4286), 1200px); aspect-ratio: 1200 / 840; box-shadow: 0 20px 60px #000; }
 #kartenbild { width: 100%; height: 100%; display: block; touch-action: none; }
 #kartenblick.radieren #kartenbild { cursor: grab; }
-#kartentext { margin: 0; font: italic 21px/1.25 "IM Fell", serif; text-align: center; min-height: 1.3em; }
+#kartentext { margin: 0; font: italic 21px/1.25 "IM Fell", serif; text-align: center; min-height: 2.6em; }
 
 .voll { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; background: rgba(6, 8, 24, .72); }
 .voll > .papier { width: min(560px, 100%); max-height: calc(100% - 8px); overflow: auto; }
@@ -75,5 +77,5 @@ h1 { font: 400 clamp(52px, 11vw, 124px)/.95 "IM Fell", serif; margin: 0; color: 
   #tasche .dinge button { width: 92px; font-size: 14px; }
   .papier { padding: 22px 20px; }
 }
-@media (max-height: 460px) { #k-tasche { width: 64px; height: 64px; } #tasche { bottom: calc(14px + var(--u)); right: calc(92px + var(--r)); padding: 9px; } #tasche .dinge button { width: 84px; padding: 5px 2px 4px; font-size: 13px; } #tasche .dinge svg { width: 46px; height: 46px; } #rede { bottom: calc(8px + var(--u)); padding: 8px 16px; } #rede p { font-size: 19px; } #wahl { bottom: calc(8px + var(--u)); gap: 4px; } #wahl button { font-size: 17px; padding: 5px 14px; min-height: 38px; } .kartenrahmen { width: min(96vw, calc((100vh - 125px) * 1.4286)); } #kartenblick { gap: 6px; padding: 6px; } h1 { font-size: 60px; } .unter { margin-bottom: 14px; } .fuss { margin-top: 10px; } }
+@media (max-height: 460px) { #k-tasche { width: 64px; height: 64px; } #k-kompass { width: 54px; height: 54px; } #tasche { bottom: calc(14px + var(--u)); right: calc(92px + var(--r)); padding: 9px; } #tasche .dinge button { width: 84px; padding: 5px 2px 4px; font-size: 13px; } #tasche .dinge svg { width: 46px; height: 46px; } #rede { bottom: calc(8px + var(--u)); padding: 8px 16px; } #rede p { font-size: 19px; } #wahl { bottom: calc(8px + var(--u)); gap: 4px; } #wahl button { font-size: 17px; padding: 5px 14px; min-height: 38px; } .kartenrahmen { width: min(96vw, calc((100vh - 125px) * 1.4286)); } #kartenblick { gap: 6px; padding: 6px; } #kartentext { min-height: 1.3em; } h1 { font-size: 60px; } .unter { margin-bottom: 14px; } .fuss { margin-top: 10px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
