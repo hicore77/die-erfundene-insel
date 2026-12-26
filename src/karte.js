@@ -1,0 +1,53 @@
+// Bastians Seekarte als gezeichnetes Blatt. Der Klecks lässt sich mit dem Brotradierer wegreiben.
+const B = 1200, H = 840, KL = { x: 806, y: 452 };
+const fell = '"IM Fell", serif';
+let blatt, klecksBild, maske, rest = 1;
+
+function kleckspfad(g, x, y, s) { g.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 2, r = s * (1 + 0.13 * Math.sin(a * 5 + 1) + 0.09 * Math.sin(a * 9) + 0.2 * Math.max(0, Math.sin(a * 3 + 2)) ** 6); g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r * 0.86); } g.closePath(); }
+function kueste(g, s) { g.beginPath(); const n = 120; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, r = s * (1 + 0.11 * Math.sin(a * 3 + 0.6) + 0.07 * Math.sin(a * 5 + 2) + 0.03 * Math.sin(a * 13) + 0.018 * Math.sin(a * 29)); g[i ? 'lineTo' : 'moveTo'](650 + Math.cos(a) * r * 1.5, 420 + Math.sin(a) * r); } g.closePath(); }
+
+function zeichneBlatt(z) {
+  const c = document.createElement('canvas'); c.width = B; c.height = H; const g = c.getContext('2d');
+  const v = g.createRadialGradient(B / 2, H / 2, 200, B / 2, H / 2, 760); v.addColorStop(0, '#f6e9c6'); v.addColorStop(1, '#d9bf86'); g.fillStyle = v; g.fillRect(0, 0, B, H);
+  g.strokeStyle = 'rgba(90,60,30,.22)'; g.lineWidth = 1; for (let i = 0; i < 14; i++) { g.beginPath(); g.moveTo(190, 660); const a = -i * Math.PI / 13; g.lineTo(190 + Math.cos(a) * 1500, 660 + Math.sin(a) * 1500); g.stroke(); }
+  g.save(); for (let k = 5; k > 0; k--) { kueste(g, 232 + k * 11); g.strokeStyle = `rgba(50,80,90,${0.38 - k * 0.06})`; g.lineWidth = 1.6; g.stroke(); } kueste(g, 232); g.fillStyle = '#efdca8'; g.fill(); g.strokeStyle = '#2b1c10'; g.lineWidth = 3.5; g.stroke(); g.restore();
+  // Kiefern und Hügel
+  g.strokeStyle = '#3b4a2a'; g.fillStyle = '#7f8f56'; g.lineWidth = 1.8; [[480, 330], [510, 350], [455, 365], [540, 322], [850, 330], [882, 348], [420, 470], [446, 492]].forEach(([x, y]) => { g.beginPath(); g.moveTo(x, y - 26); g.lineTo(x + 12, y); g.lineTo(x - 12, y); g.closePath(); g.fill(); g.stroke(); g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 7); g.stroke(); });
+  g.strokeStyle = '#2b1c10'; [[640, 330, 44], [700, 318, 58], [752, 338, 36]].forEach(([x, y, s]) => { g.beginPath(); g.moveTo(x - s, y); g.quadraticCurveTo(x - s * 0.2, y - s * 1.1, x, y - s * 0.9); g.quadraticCurveTo(x + s * 0.3, y - s, x + s, y); g.stroke(); for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(x + i * s * 0.16, y - s * 0.75 + i * 3); g.lineTo(x + i * s * 0.2, y - 6); g.stroke(); } });
+  // Häuser, Weg, Kreuz
+  g.fillStyle = '#8e2b22'; [[676, 440], [704, 430], [698, 458]].forEach(([x, y]) => { g.fillRect(x, y, 16, 13); g.beginPath(); g.moveTo(x - 4, y); g.lineTo(x + 8, y - 11); g.lineTo(x + 20, y); g.fill(); });
+  g.strokeStyle = '#8e2b22'; g.lineWidth = 4; g.setLineDash([13, 9]); g.beginPath(); g.moveTo(898, 500); g.quadraticCurveTo(806, 458, 728, 452); g.stroke(); g.setLineDash([]);
+  g.lineWidth = 7; g.beginPath(); g.moveTo(556, 238); g.lineTo(582, 264); g.moveTo(582, 238); g.lineTo(556, 264); g.stroke();
+  // Beschriftung
+  g.fillStyle = '#2b1c10'; g.textAlign = 'center'; const t = (s, x, y, f) => { g.font = f; g.fillText(s, x, y); };
+  t('Ungefähr', 600, 590, `64px ${fell}`); t('Vorläufig', 690, 492, `italic 27px ${fell}`); t('Maßstabstrand', 960, 548, `italic 27px ${fell}`); t('hier ungeheuer', 210, 250, `italic 32px ${fell}`); t('Position: ungefähr', 1000, 118, `italic 25px ${fell}`);
+  g.save(); g.translate(238, 292); g.lineWidth = 3; g.strokeStyle = '#2b1c10'; g.beginPath(); for (let i = 0; i < 4; i++) g.arc(-60 + i * 40, 20, 18, Math.PI, 0); g.stroke(); g.beginPath(); g.arc(-88, 6, 12, 0, 7); g.stroke(); g.restore();
+  g.save(); g.translate(270, 118); g.textAlign = 'center'; t('Die Insel', 0, 0, `44px ${fell}`); t('nach bestem Wissen gezeichnet von B. Kringel', 0, 32, `italic 21px ${fell}`); g.restore();
+  // Kompass, Maßstab
+  g.save(); g.translate(190, 660); g.fillStyle = '#2b1c10'; g.strokeStyle = '#2b1c10'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 62, 0, 7); g.stroke(); for (let i = 0; i < 8; i++) { g.save(); g.rotate(i * Math.PI / 4); const l = i % 2 ? 44 : 78; g.beginPath(); g.moveTo(0, -l); g.lineTo(9, -9); g.lineTo(0, 0); g.fill(); g.beginPath(); g.moveTo(0, -l); g.lineTo(-9, -9); g.lineTo(0, 0); g.closePath(); g.stroke(); g.restore(); } t('N', 0, -86, `27px ${fell}`); g.restore();
+  for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#2b1c10' : '#fff6da'; g.fillRect(820 + i * 30, 740, 30, 11); } g.strokeStyle = '#2b1c10'; g.lineWidth = 2; g.strokeRect(820, 740, 240, 11); g.fillStyle = '#2b1c10'; t('0', 820, 730, `21px ${fell}`); t('5', 940, 730, `21px ${fell}`); t('10 Schritte', 1060, 730, `21px ${fell}`);
+  // Kaffeefleck, Knick, Eselsohr
+  g.strokeStyle = 'rgba(110,62,20,.42)'; g.lineWidth = 11; g.beginPath(); g.arc(520, 430, 56, 0.3, 5.9); g.stroke(); g.lineWidth = 4; g.beginPath(); g.arc(522, 431, 63, 1, 4); g.stroke();
+  const k = g.createLinearGradient(596, 0, 612, 0); k.addColorStop(0, 'rgba(70,40,10,0)'); k.addColorStop(0.5, 'rgba(70,40,10,.4)'); k.addColorStop(0.55, 'rgba(255,250,230,.65)'); k.addColorStop(1, 'rgba(255,250,230,0)'); g.fillStyle = k; g.fillRect(596, 0, 16, H);
+  // Rahmen
+  g.strokeStyle = '#2b1c10'; g.lineWidth = 3; g.strokeRect(22, 22, B - 44, H - 44); g.strokeRect(40, 40, B - 80, H - 80); g.fillStyle = '#2b1c10'; for (let i = 0; i < 28; i += 2) { const s = (B - 44) / 28; g.fillRect(22 + i * s, 22, s, 18); g.fillRect(22 + i * s, H - 40, s, 18); } for (let i = 0; i < 20; i += 2) { const s = (H - 44) / 20; g.fillRect(22, 22 + i * s, 18, s); g.fillRect(B - 40, 22 + i * s, 18, s); }
+  g.fillStyle = '#0b1230'; g.beginPath(); g.moveTo(B, H); g.lineTo(B - 92, H); g.lineTo(B, H - 92); g.fill(); g.fillStyle = '#c9ad72'; g.strokeStyle = '#2b1c10'; g.beginPath(); g.moveTo(B - 92, H); g.lineTo(B, H - 92); g.lineTo(B - 82, H - 82); g.closePath(); g.fill(); g.stroke();
+  if (z.gestempelt) { g.save(); g.translate(980, 250); g.rotate(-0.22); g.strokeStyle = g.fillStyle = 'rgba(142,43,34,.85)'; g.lineWidth = 6; g.beginPath(); g.ellipse(0, 0, 118, 58, 0, 0, 7); g.stroke(); t('Karte', 0, -4, `36px ${fell}`); t('geprüft: ist Karte', 0, 26, `italic 23px ${fell}`); g.restore(); }
+  if (z.szene === 'denkmal') { g.fillStyle = '#8e2b22'; t('Naturdenkmal', KL.x + 6, KL.y - 58, `italic 25px ${fell}`); }
+  return c;
+}
+
+export function vorbereiten(z) {
+  blatt = zeichneBlatt(z); maske = null; klecksBild = document.createElement('canvas'); klecksBild.width = B; klecksBild.height = H; rest = 1;
+  if (z.felsWeg) return;
+  const g = klecksBild.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#0c0d15'; kleckspfad(g, KL.x, KL.y, 40); g.fill(); [[-66, 20, 8], [62, -26, 9], [50, 40, 6], [-48, -40, 5], [78, 10, 4]].forEach(([x, y, r]) => { g.beginPath(); g.arc(KL.x + x, KL.y + y, r, 0, 7); g.fill(); });
+  g.fillStyle = 'rgba(150,170,220,.5)'; g.beginPath(); g.ellipse(KL.x - 13, KL.y - 15, 9, 5, -0.6, 0, 7); g.fill();
+  maske = zaehle();
+}
+function zaehle() { const d = klecksBild.getContext('2d').getImageData(KL.x - 90, KL.y - 70, 180, 140).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] > 90) n++; return n; }
+export function male(ziel) { const g = ziel.getContext('2d'); g.drawImage(blatt, 0, 0); g.drawImage(klecksBild, 0, 0); }
+// Reibt von a nach b, liefert den Rest des Kleckses (1 = ganz, 0 = weg)
+export function reibe(a, b) { const g = klecksBild.getContext('2d'); g.globalCompositeOperation = 'destination-out'; g.lineCap = 'round'; g.lineWidth = 34; g.strokeStyle = 'rgba(0,0,0,.75)'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x + 0.01, b.y); g.stroke(); g.globalCompositeOperation = 'source-over'; rest = zaehle() / Math.max(1, maske); return rest; }
+export function raeumeRest() { klecksBild.getContext('2d').clearRect(0, 0, B, H); }
+export const amKlecks = (p) => Math.hypot(p.x - KL.x, p.y - KL.y) < 95;
+export const klecksOrt = KL;

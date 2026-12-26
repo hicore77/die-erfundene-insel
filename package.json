@@ -1,0 +1,17 @@
+{
+  "name": "die-erfundene-insel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node werkzeug/server.mjs",
+    "test": "node test/logik.mjs && node test/durchspielen.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/alegreya-sans": "^5.0.0",
+    "@fontsource/im-fell-dw-pica": "^5.0.0",
+    "esbuild": "^0.25.0",
+    "playwright-core": "^1.50.0",
+    "three": "0.188.0"
+  }
+}

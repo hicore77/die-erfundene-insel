@@ -1,0 +1,7 @@
+// Baut vendor/three-paket.js: Three.js mit WebGPU, TSL und GLB-Lader in einer Datei. Aufruf: node werkzeug/three-paket.mjs
+import { build } from 'esbuild';
+await build({
+  stdin: { contents: `export * from 'three/webgpu'; export * as TSL from 'three/tsl'; export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'; export { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';`, resolveDir: process.cwd() },
+  bundle: true, format: 'esm', minify: true, outfile: 'vendor/three-paket.js', legalComments: 'inline',
+  plugins: [{ name: 'three', setup(b) { b.onResolve({ filter: /^three$/ }, () => b.resolve('three/webgpu', { resolveDir: process.cwd(), kind: 'import-statement' })); } }]
+});

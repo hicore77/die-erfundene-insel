@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b1230">
+<title>Insel Ungefähr</title>
+<meta name="claude:search" content="Lustiges Point-and-Click-Adventure in 3D: Kartenzeichner Bastian Kringel strandet nachts auf einer Insel, die er frei erfunden hat. Figuren ansprechen, Dinge sammeln und kombinieren, eine Seekarte verändern. Mondnacht, Strand, Laternen, gezeichneter Look. Abenteuerspiel, Rätselspiel, Browserspiel.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f0e2bd'/%3E%3Cpath d='M9 9l14 14M23 9L9 23' stroke='%238e2b22' stroke-width='5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="stil.css">
+<script type="importmap">{"imports":{"three":"./vendor/three-paket.js"}}</script>
+</head>
+<body>
+<canvas id="bild" aria-label="Spielwelt"></canvas>
+<div id="schleier"></div>
+<div id="marken"></div>
+<div id="schildchen" hidden></div>
+<div id="blase" hidden></div>
+
+<header id="oben" hidden>
+  <button id="k-hilfe" title="Hilfe in Stufen">Randnotiz</button>
+  <button id="k-zeigen" title="Alles Anklickbare zeigen (Leertaste)">Zeigen</button>
+  <button id="k-menue">Menü</button>
+</header>
+<div id="tasche" hidden></div>
+<div id="rede" hidden><b></b><p></p><span aria-hidden="true">weiter</span></div>
+<div id="wahl" hidden></div>
+<p id="tipp" hidden>Wische zur Seite, um dich umzusehen.</p>
+<aside id="notiz" class="papier" hidden></aside>
+
+<section id="kartenblick" hidden>
+  <div class="kartenrahmen"><canvas id="kartenbild" width="1200" height="840"></canvas></div>
+  <p id="kartentext"></p>
+  <button id="k-karte-zu">Karte einrollen</button>
+</section>
+
+<section id="menue" class="voll" hidden><div class="papier"></div></section>
+<section id="ende" class="voll" hidden><div class="papier"></div></section>
+
+<section id="titel" class="voll">
+  <div class="titelblatt">
+    <h1>Insel Ungefähr</h1>
+    <p class="unter">Die erfundene Insel</p>
+    <p id="laden">Die Insel wird gezeichnet …</p>
+    <div id="titelknoepfe" hidden></div>
+    <p class="fuss">Testversion 0.1.0</p>
+  </div>
+</section>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
