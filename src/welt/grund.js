@@ -1,6 +1,6 @@
-// Gemeinsame Werkzeuge der 3D-Welt: Laden, gezeichneter Look, Umrisse.
+// Gemeinsame Werkzeuge der 3D-Welt: Laden, Werkstoffe, einfache Körper.
 import * as THREE from 'three';
-const { Fn, output, screenCoordinate, luminance, sin, smoothstep, vec4, float, positionLocal, normalLocal, uniform } = THREE.TSL;
+const { uniform } = THREE.TSL;
 
 export const zeit = uniform(0);
 
@@ -11,42 +11,24 @@ export async function bytes(p) {
   if (u.startsWith('data:')) { const s = atob(u.slice(u.indexOf(',') + 1)), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a.buffer; }
   const r = await fetch(u); if (!r.ok) throw new Error(p + ' ' + r.status); return r.arrayBuffer();
 }
-const tl = new THREE.TextureLoader(), gl = new THREE.GLTFLoader();
+const tl = new THREE.TextureLoader(), gl = new THREE.GLTFLoader().setMeshoptDecoder(THREE.MeshoptDecoder);
 export async function textur(name, wdh = 1, farbe = true) {
   const t = await tl.loadAsync(pfad('material/texturen/' + name + '.jpg'));
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh, wdh); t.anisotropy = 4;
   if (farbe) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-export async function modell(name) { return (await gl.parseAsync(await bytes('material/modelle/' + name + '.glb'), '')).scene; }
+export async function modellMitBewegung(name) { return gl.parseAsync(await bytes('material/modelle/' + name + '.glb'), ''); }
+export const modell = async (name) => (await modellMitBewegung(name)).scene;
 
-// Feine Schraffur in dunklen Flächen, wie mit der Feder gezeichnet
-const schraffur = Fn(() => {
-  const c = output, l = luminance(c.rgb), p = screenCoordinate;
-  const a = smoothstep(0.35, 0.95, sin(p.x.add(p.y).mul(0.72))).mul(smoothstep(0.16, 0.03, l));
-  const b = smoothstep(0.45, 0.95, sin(p.x.sub(p.y).mul(0.72))).mul(smoothstep(0.06, 0.005, l));
-  return vec4(c.rgb.mul(float(1).sub(a.mul(0.38)).sub(b.mul(0.3))), c.a);
-});
-export const einstellung = { schraffur: true };
+// Einheitlicher Werkstoff: Bilder geben zugleich das Relief der Oberfläche
+export const einstellung = { relief: true };
 export function mat(o = {}) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0, ...o });
-  if (einstellung.schraffur) m.outputNode = schraffur();
+  if (einstellung.relief && o.map && o.map.image && !o.map.isCanvasTexture && !o.bumpMap) { m.bumpMap = o.map; m.bumpScale = 2.2; }
   return m;
 }
-const tinte = {};
-function tintenMat(d) {
-  if (tinte[d]) return tinte[d];
-  const m = new THREE.MeshBasicNodeMaterial({ color: 0x0b0d16, side: THREE.BackSide });
-  m.positionNode = positionLocal.add(normalLocal.normalize().mul(d));
-  return tinte[d] = m;
-}
-// Tintenumriss um alle Netze einer Gruppe
-export function umriss(g, d = 0.022) {
-  const liste = []; g.traverse((o) => { if (o.isMesh && !o.userData.ohneUmriss) liste.push(o); });
-  for (const o of liste) { const s = Math.max(1e-4, o.getWorldScale(new THREE.Vector3()).x); const m = new THREE.Mesh(o.geometry, tintenMat(+(d / s).toFixed(4))); m.userData.ohneUmriss = true; m.raycast = () => {}; o.add(m); }
-  return g;
-}
-export function schatten(g, wirft = true) { g.traverse((o) => { if (o.isMesh && o.material.side !== THREE.BackSide) { o.castShadow = wirft; o.receiveShadow = true; } }); return g; }
+export function schatten(g, wirft = true) { g.traverse((o) => { if (o.isMesh) { o.castShadow = wirft; o.receiveShadow = true; } }); return g; }
 export function netz(geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const n = new THREE.Mesh(geo, m); n.position.set(x, y, z); n.rotation.set(rx, ry, rz); return n; }
 export const kasten = (b, h, t) => new THREE.BoxGeometry(b, h, t);
 export const kugel = (r, n = 20) => new THREE.SphereGeometry(r, n, Math.round(n * 0.7));

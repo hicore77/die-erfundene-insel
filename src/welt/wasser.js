@@ -1,0 +1,75 @@
+// Meer mit echter Dünung, Brandung, Auflaufen am Strand, Spiegelung und Schaum. Himmel mit ziehenden Wolken.
+import * as THREE from 'three';
+import { zeit, zufall, malen } from './grund.js';
+const { Fn, positionWorld, positionLocal, vec2, vec3, float, mix, smoothstep, sin, cos, normalize, cameraPosition, dot, max, min, pow, abs, clamp, texture, reflect, varying, reflector, fract } = THREE.TSL;
+
+function daten(n, f, farbe = false) { const d = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const c = f(x / n, y / n), i = (y * n + x) * 4; d[i] = c[0] * 255; d[i + 1] = c[1] * 255; d[i + 2] = (c[2] ?? 0) * 255; d[i + 3] = 255; } const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; }
+// Kachelbare Kräuselwellen als Neigungskarte
+function kraeusel() { const r = zufall(11), w = []; for (let i = 0; i < 34; i++) { const k = 2 + Math.floor(Math.pow(r(), 1.5) * 21), a = r() * 6.283; const kx = Math.round(Math.cos(a) * k), ky = Math.round(Math.sin(a) * k); if (kx || ky) w.push([kx * 6.2832, ky * 6.2832, r() * 6.283, 1 / Math.pow(Math.hypot(kx, ky), 0.85)]); } const s = Math.sqrt(w.reduce((q, x) => q + (x[3] * Math.hypot(x[0], x[1]) / 6.28) ** 2, 0)) * 0.9; return daten(256, (x, y) => { let a = 0, b = 0; for (const [kx, ky, p, h] of w) { const c = Math.cos(kx * x + ky * y + p) * h / 6.2832; a += c * kx; b += c * ky; } return [Math.min(1, Math.max(0, 0.5 + a / s * 0.32)), Math.min(1, Math.max(0, 0.5 + b / s * 0.32))]; }); }
+// R: Schaumnetz (Zellränder), G: weiches Rauschen, B: feines Rauschen
+function schaumBild() { const r = zufall(19), zellen = (n) => Array.from({ length: n * n }, () => [r(), r()]); const netze = [[9, zellen(9)], [21, zellen(21)]];
+  const git = [4, 8, 16, 32, 64].map((n) => [n, Array.from({ length: n * n }, () => r())]); const g2 = (x) => x * x * (3 - 2 * x), rausch = ([n, d], x, y) => { const X = x * n, Y = y * n, i = Math.floor(X), j = Math.floor(Y), u = g2(X - i), v = g2(Y - j), q = (a, b) => d[((b + n) % n) * n + (a + n) % n]; return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; };
+  return daten(512, (x, y) => { const wx = x + (rausch(git[2], x, y) - 0.5) * 0.05, wy = y + (rausch(git[2], y, x) - 0.5) * 0.05; let s = 0; netze.forEach(([n, d], q) => { const X = wx * n, Y = wy * n, i = Math.floor(X), j = Math.floor(Y); let a = 9, b = 9; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const z = d[((j + dy + n) % n) * n + (i + dx + n) % n], e = Math.hypot(i + dx + z[0] - X, j + dy + z[1] - Y); if (e < a) { b = a; a = e; } else if (e < b) b = e; } s += Math.max(0, 1 - (b - a) * (q ? 2.6 : 3.2)) * (q ? 0.45 : 0.65); }); return [Math.min(1, s), rausch(git[0], x, y) * 0.5 + rausch(git[1], x, y) * 0.27 + rausch(git[2], x, y) * 0.15 + rausch(git[3], x, y) * 0.08, rausch(git[3], x, y) * 0.5 + rausch(git[4], x, y) * 0.5]; }); }
+let schaumT, kraeuselT; const bilder = () => { schaumT ??= schaumBild(); kraeuselT ??= kraeusel(); };
+
+const HORIZONT = vec3(0.06, 0.12, 0.23), ZENIT = vec3(0.008, 0.018, 0.06);
+export function baueHimmel(szene, mond, niedrig) {
+  bilder(); const m = vec3(...mond.clone().normalize().toArray());
+  const sterne = malen(niedrig ? 2048 : 4096, niedrig ? 1024 : 2048, (g, b, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, b, h); const r = zufall(77); for (let i = 0; i < 2300; i++) { const y = Math.pow(r(), 1.3) * h * 0.47, s = r(); g.fillStyle = `rgba(${225 + r() * 30 | 0},235,255,${0.12 + s * s * 0.75})`; g.beginPath(); g.arc(r() * b, y, 0.45 + s * s * s * 1.2, 0, 7); g.fill(); } });
+  const hm = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false });
+  const d = normalize(positionLocal), hoch = max(d.y, 0), nah = max(dot(d, m), 0);
+  const uv1 = d.xz.div(hoch.add(0.16)).mul(0.055).add(vec2(zeit.mul(0.00045), zeit.mul(0.0002))), n = texture(schaumT, uv1).g.mul(0.62).add(texture(schaumT, uv1.mul(3.1).add(0.37)).g.mul(0.28)).add(texture(schaumT, uv1.mul(9.7)).g.mul(0.1));
+  const dicht = smoothstep(0.5, 0.72, n).mul(smoothstep(0.015, 0.16, hoch)), rand = smoothstep(0.42, 0.56, n).mul(smoothstep(0.72, 0.54, n));
+  const luft = mix(HORIZONT, ZENIT, pow(smoothstep(0, 0.75, hoch), 0.55)).add(vec3(0.34, 0.36, 0.38).mul(pow(nah, 40).mul(0.5).add(pow(nah, 7).mul(0.07))));
+  const wolke = mix(vec3(0.014, 0.024, 0.055), vec3(0.06, 0.09, 0.16), smoothstep(0.75, 0.5, n)).add(vec3(0.95, 0.9, 0.8).mul(pow(nah, 18)).mul(rand.mul(0.7).add(0.1)));
+  hm.colorNode = mix(luft.add(texture(sterne).rgb.mul(smoothstep(0.02, 0.3, hoch)).mul(pow(nah, 6).oneMinus())), wolke, dicht.mul(0.86));
+  const h = new THREE.Mesh(new THREE.SphereGeometry(190, 40, 24), hm); h.renderOrder = -3; h.raycast = () => {}; szene.add(h);
+  // Umgebungslicht für Spiegelungen auf Metall, nassem Sand und lackiertem Holz
+  const um = malen(256, 128, (g) => { const v = g.createLinearGradient(0, 0, 0, 128); v.addColorStop(0, '#141d3a'); v.addColorStop(0.42, '#3e5680'); v.addColorStop(0.5, '#5d7296'); v.addColorStop(0.52, '#3a352e'); v.addColorStop(1, '#1b1813'); g.fillStyle = v; g.fillRect(0, 0, 256, 128); const w = mond.clone().normalize(), x = (Math.atan2(w.z, w.x) / 6.2832 + 0.5) * 256, y = Math.acos(w.y) / Math.PI * 128, q = g.createRadialGradient(x, y, 1, x, y, 26); q.addColorStop(0, '#fff8e2'); q.addColorStop(0.2, 'rgba(220,225,240,.8)'); q.addColorStop(1, 'rgba(150,170,210,0)'); g.fillStyle = q; g.fillRect(0, 0, 256, 128); });
+  um.mapping = THREE.EquirectangularReflectionMapping; szene.environment = um; szene.environmentIntensity = 0.75;
+}
+
+// d = Abstand zum Ufer in Metern (> 0 Land), a = entlang der Küste
+const ufer = (p) => p.x.mul(0.55).add(p.y.mul(0.83)).add(3.2), laengs = (p) => p.x.mul(0.83).sub(p.y.mul(0.55));
+const grund = (d) => mix(max(d.mul(0.22), -2.4), d.mul(0.075), smoothstep(-0.02, 0.02, d));
+// Brandungswelle: Phase läuft auf den Strand zu, kurz vor dem Ufer steiler und langsamer
+const phase = Fn(([p]) => { const d = ufer(p), a = laengs(p); return d.mul(0.62).add(d.mul(d).mul(0.0045)).sub(zeit.mul(0.92)).add(sin(a.mul(0.16)).mul(0.7)).add(sin(a.mul(0.43).add(1.3)).mul(0.28)).negate(); });
+const kamm = (f) => pow(sin(f).mul(0.5).add(0.5), 3.2);
+const staerke = (p) => { const a = laengs(p); return sin(a.mul(0.21).add(zeit.mul(0.13))).mul(0.25).add(0.8); };
+const welle = Fn(([p]) => {
+  const d = ufer(p), t = zeit, z = (dx, dz, k, w, h, ph) => sin(p.x.mul(dx * k).add(p.y.mul(dz * k)).sub(t.mul(w)).add(ph)).mul(h);
+  const tief = smoothstep(-0.5, -9, d), weit = z(0.5, 0.86, 0.42, 1.25, 0.075, 0).add(z(0.86, 0.5, 0.71, 1.7, 0.045, 1.1)).add(z(-0.25, 0.97, 1.05, 2.1, 0.03, 2.4)).add(z(0.97, -0.2, 1.6, 2.7, 0.016, 0.6)).mul(tief.mul(0.8).add(0.2));
+  const brand = kamm(phase(p)).mul(smoothstep(-17, -4.5, d).mul(smoothstep(0.2, -2.2, d)).mul(0.36)).mul(staerke(p));
+  const auflauf = sin(phase(p).add(0.9)).mul(0.05).add(0.045).mul(smoothstep(-3.5, -0.4, d)).mul(staerke(p));
+  return weit.add(brand).add(auflauf);
+});
+
+export function baueMeer(szene, guete, mond, lampen) {
+  bilder(); const m = vec3(...mond.clone().normalize().toArray()), mm = new THREE.MeshBasicNodeMaterial({ fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  // Netz: nah fein, zum Horizont grob, entlang der Küste ausgerichtet
+  const nx = guete === 'niedrig' ? 90 : 170, nz = guete === 'niedrig' ? 90 : 190, geo = new THREE.PlaneGeometry(1, 1, nx, nz), P = geo.attributes.position, L = Math.hypot(0.55, 0.83), ux = 0.55 / L, uz = 0.83 / L;
+  for (let i = 0; i < P.count; i++) { const a = P.getX(i) * 2, b = 0.5 - P.getY(i), q = (Math.sign(a) * Math.pow(Math.abs(a), 1.9) * 130), D = 3.6 - 24 * b - 130 * Math.pow(b, 4), d0 = D - 3.2 / L; P.setXYZ(i, ux * d0 + uz * q, 0, uz * d0 - ux * q); }
+  geo.computeBoundingSphere();
+  const w0 = positionLocal.xz, e = float(0.12), h0 = welle(w0), hoehe = varying(h0), neig = varying(vec2(welle(w0.add(vec2(e, 0))).sub(h0), welle(w0.add(vec2(0, e))).sub(h0)).div(e));
+  mm.positionNode = positionLocal.add(vec3(0, h0, 0));
+  const p = positionWorld, xz = p.xz, t = zeit, d = ufer(xz), weg = p.sub(cameraPosition), fern = weg.length(), blick = weg.div(fern), nah = smoothstep(75, 12, fern);
+  const kr = (s, vx, vy) => texture(kraeuselT, xz.mul(s).add(vec2(t.mul(vx), t.mul(vy)))).xy.mul(2).sub(1);
+  const krs = kr(0.083, 0.011, 0.019).mul(0.55).add(kr(0.21, -0.02, 0.031).mul(0.45)).add(kr(0.67, 0.05, 0.043).mul(nah.mul(0.4)));
+  const glatt = texture(schaumT, xz.mul(0.018).add(t.mul(0.002))).g, N = normalize(vec3(neig.x.negate().sub(krs.x.mul(glatt.mul(0.24).add(0.05))), 1, neig.y.negate().sub(krs.y.mul(glatt.mul(0.24).add(0.05)))));
+  const cosT = clamp(dot(blick.negate(), N), 0.02, 1), F = float(0.02).add(pow(cosT.oneMinus(), 5).mul(0.9)).mul(mix(float(1), float(0.72), smoothstep(20, 90, fern))), R = reflect(blick, N), ry = max(R.y, 0.02);
+  const nm = max(dot(normalize(vec3(R.x, ry, R.z)), m), 0);
+  let spiegel = mix(HORIZONT, ZENIT.mul(1.5), pow(smoothstep(0, 0.75, ry), 0.55)).add(vec3(0.34, 0.36, 0.38).mul(pow(nm, 26).mul(0.55)));
+  if (guete === 'hoch') { const sp = reflector({ resolutionScale: 0.5 }); sp.target.rotateX(-Math.PI / 2); szene.add(sp.target); sp.uvNode = sp.uvNode.add(N.xz.mul(vec2(0.07, 0.11))); spiegel = mix(spiegel, sp.rgb, 0.85); }
+  const glanz = vec3(1, 0.93, 0.78).mul(pow(nm, 900).mul(26).add(pow(nm, 130).mul(1.1)));
+  let lampe = vec3(0); for (const [x, y, z, s] of lampen) { const v = vec3(x, y, z).sub(p), q = v.length(); lampe = lampe.add(vec3(1, 0.56, 0.2).mul(pow(max(dot(R, v.div(q)), 0), 260).mul(s * 5)).add(vec3(1, 0.5, 0.18).mul(float(s * 0.035).div(q.mul(q).add(1))))); }
+  // Farbe des Wassers: am Strand durchsichtig türkis, draußen tiefes Blau
+  const tiefe = max(p.y.sub(grund(d)), 0), truebe = smoothstep(0.0, 1.9, tiefe), koerper = mix(vec3(0.03, 0.17, 0.19), vec3(0.006, 0.032, 0.07), truebe).add(vec3(0.02, 0.13, 0.12).mul(smoothstep(0.1, 0.38, hoehe)));
+  // Schaum: brechender Kamm, Schleier dahinter, Saum am Ufer
+  const f = phase(xz), folge = fract(f.sub(1.5708).div(6.2832)), netz1 = texture(schaumT, xz.mul(0.27).add(krs.mul(0.02))).r, netz2 = texture(schaumT, xz.mul(0.61).add(vec2(t.mul(0.006), 0))).r, fein = texture(schaumT, xz.mul(1.7)).b, muster = max(netz1, netz2.mul(0.85)).mul(0.75).add(fein.mul(0.35));
+  const zone = smoothstep(-6.2, -3.2, d), kr0 = kamm(f), st = staerke(xz), brech = smoothstep(0.62, 0.93, kr0.mul(st).add(fein.mul(0.22))).mul(zone).mul(smoothstep(0.9, -0.6, d));
+  const schleier = smoothstep(0.75, 0.0, folge).mul(zone).mul(smoothstep(0.35, 0.95, muster.add(folge.oneMinus().mul(0.22)))).mul(0.62), saum = smoothstep(0.075, 0.012, tiefe.add(fein.mul(0.035))).mul(smoothstep(0.0, 0.006, tiefe)).mul(muster.mul(0.6).add(0.45)), gischt = smoothstep(0.17, 0.24, hoehe.add(krs.x.mul(0.05))).mul(smoothstep(-6, -12, d)).mul(muster).mul(0.35);
+  const schaum = clamp(brech.add(schleier).add(saum).add(gischt), 0, 1), schaumF = vec3(0.4, 0.47, 0.57).mul(fein.mul(0.4).add(0.72)).add(lampe.mul(0.4));
+  mm.colorNode = mix(koerper.mul(F.oneMinus()).add(spiegel.mul(F)).add(glanz).add(lampe), schaumF, schaum.mul(0.9));
+  mm.opacityNode = clamp(smoothstep(0.0, 1.5, tiefe).mul(0.8).add(0.16).add(F).add(glanz.x).add(lampe.x), 0, 1).mul(smoothstep(0.0, 0.02, tiefe)).max(schaum.mul(0.93));
+  const meer = new THREE.Mesh(geo, mm); meer.raycast = () => {}; meer.renderOrder = 1; meer.frustumCulled = false; szene.add(meer);
+}

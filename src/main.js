@@ -8,7 +8,7 @@ import * as karte from './karte.js';
 import { baueStrand } from './welt/strand.js';
 
 const $ = (id) => document.getElementById(id), an = (e, x = true) => { e.hidden = !x; };
-const VERSION = '0.1.0', frage = new URLSearchParams(location.search), test = frage.has('test');
+const VERSION = '0.2.0', frage = new URLSearchParams(location.search), test = frage.has('test');
 const beruehrung = matchMedia('(pointer: coarse)').matches, klein = Math.min(screen.width, screen.height) < 600;
 const option = { grafik: beruehrung && klein ? 'niedrig' : 'mittel', ton: true, ...(speicher.lies('optionen') || {}) };
 if (['niedrig', 'mittel', 'hoch'].includes(frage.get('grafik'))) option.grafik = frage.get('grafik');
@@ -48,15 +48,15 @@ let hoeheAn;
 function laufe(dt) {
   const B = welt.figuren.bastian, o = B.obj; if (!gang) { B.geht = Math.max(0, B.geht - dt * 6); return; }
   const g = gang, dx = g.x - o.position.x, dz = g.z - o.position.z, d = Math.hypot(dx, dz); g.t += dt;
-  if (d < 0.07 || g.t > 7) {
+  if (d < 0.07 || g.t > 9) {
     if (d >= 0.07) { o.position.x = g.x; o.position.z = g.z; }
     B.geht = Math.max(0, B.geht - dt * 6); const rest = g.blick ? drehe(o, g.blick.x, g.blick.z, dt, 11) : 0;
-    o.position.y = hoeheAn(o.position.x, o.position.z); if (rest < 0.12 || g.t > 8) { gang = null; g.ok(true); } return;
+    o.position.y = hoeheAn(o.position.x, o.position.z); if (rest < 0.12 || g.t > 10) { gang = null; g.ok(true); } return;
   }
-  const v = Math.min(d, dt * 3.1); let x = o.position.x + dx / d * v, z = o.position.z + dz / d * v;
+  const v = Math.min(d, dt * 2.3); let x = o.position.x + dx / d * v, z = o.position.z + dz / d * v;
   for (const [hx, hz, r] of welt.hindernisse()) { const ex = x - hx, ez = z - hz, e = Math.hypot(ex, ez); if (e < r && Math.hypot(g.x - hx, g.z - hz) > r - 0.02) { const s = Math.sign(ex * dz - ez * dx) || 1, q = v * 0.9; x = hx + ex / (e || 1) * r + (-ez * -s) / (e || 1) * q; z = hz + ez / (e || 1) * r + (ex * -s) / (e || 1) * q; } }
   drehe(o, x + (x - o.position.x) * 20, z + (z - o.position.z) * 20, dt); o.position.set(x, hoeheAn(x, z), z); B.geht = Math.min(1, B.geht + dt * 7);
-  schrittT += dt; if (schrittT > 0.35) { schrittT = 0; klang.spiel('schritt'); }
+  schrittT += dt; if (schrittT > 0.42) { schrittT = 0; klang.spiel('schritt'); }
 }
 
 // ---------- Bühne: das, was die Logik auslöst ----------
@@ -227,6 +227,6 @@ async function los() {
   let auto = speicher.lies('auto'); if (auto?.fertig) auto = null; let direkt = false; try { direkt = sessionStorage.getItem('insel-weiter'); sessionStorage.removeItem('insel-weiter'); } catch { /* egal */ }
   const k = $('titelknoepfe'); if (auto) k.append(el('button', 'Weiterspielen', () => start(auto))); k.append(el('button', 'Neues Spiel', () => start(null))); an($('laden'), false); an(k); if (direkt && auto) start(auto);
   if (!test) R.setAnimationLoop(bild);
-  window.__spiel = { VERSION, schritt, male: () => R.render(szene, kam), ort: bildort, treffer, get zustand() { return spiel.z; }, get logbuch() { return spiel.logbuch; }, get beschaeftigt() { return beschaeftigt; }, info: () => ({ webgpu: !!R.backend.isWebGPUBackend, dreiecke: R.info.render.triangles, aufrufe: R.info.render.drawCalls, baum: welt.dreieckeBaum, ms: bildMs, pr }), bastian: () => welt.figuren.bastian.obj.position.toArray(), klecks: karte.klecksOrt, kam };
+  window.__spiel = { VERSION, schritt, male: () => R.render(szene, kam), ort: bildort, treffer, get zustand() { return spiel.z; }, get logbuch() { return spiel.logbuch; }, get beschaeftigt() { return beschaeftigt; }, info: () => ({ webgpu: !!R.backend.isWebGPUBackend, dreiecke: R.info.render.triangles, aufrufe: R.info.render.drawCalls, baum: welt.dreieckeBaum, ms: bildMs, pr }), bastian: () => welt.figuren.bastian.obj.position.toArray(), klecks: karte.klecksOrt, kam, welt };
 }
 los().catch((e) => { console.error(e); fehler(e); });

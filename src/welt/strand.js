@@ -1,8 +1,9 @@
 // Der Maßstabstrand als 3D-Szene. Kennt keine Rätsel, nur Orte, Bilder und Bewegungen.
 import * as THREE from 'three';
-import { mat, netz, kasten, kugel, rohr, drehkoerper, textur, modell, umriss, schatten, zeit, zufall, klemme, stufe, malen, einstellung } from './grund.js';
-import { wald } from './baeume.js';
-import { bastian, enno, kuno } from './figuren.js';
+import { mat, netz, kasten, kugel, rohr, drehkoerper, textur, modell, schatten, zeit, zufall, klemme, stufe, malen, einstellung } from './grund.js';
+import { pflanzen } from './palmen.js';
+import { baueHimmel, baueMeer } from './wasser.js';
+import { bastian, enno, kuno, fussschatten } from './figuren.js';
 const { positionWorld, positionLocal, uniform, vec2, vec3, float, mix, smoothstep, sin, mx_noise_float, normalize, cameraPosition, color, dot, max, pow, abs, texture, uv } = THREE.TSL;
 
 const ufer = (x, z) => x * 0.55 + z * 0.83 + 3.2;          // > 0 ist Land
@@ -18,42 +19,41 @@ export function hoehe(x, z) {
 }
 
 export async function baueStrand(szene, guete) {
-  const niedrig = guete === 'niedrig'; einstellung.schraffur = !niedrig;
+  const niedrig = guete === 'niedrig'; einstellung.relief = !niedrig;
   const [sand, klippe, bretter, scheune, felsT, felsM, felsM2, felsM3, moeweM, muschelM] = await Promise.all([textur('sand'), textur('sandfoto'), textur('bretter_grau'), textur('scheune'), textur('fels'), modell('fels_1'), modell('fels_2'), modell('fels_3'), modell('moewe'), modell('zs_muschel')]);
-  const mond = new THREE.Vector3(-9.5, 3.5, -24);
+  const [B, E, K] = await Promise.all([bastian(), enno(), kuno()]); if (niedrig) [B, E].forEach(fussschatten);
+  const mond = new THREE.Vector3(-7.2, 4.1, -24);
 
-  // ---- Himmel mit Sternen, Mond und Gradnetz ----
-  const himmel = new THREE.Mesh(new THREE.SphereGeometry(190, 40, 24), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, map: malen(niedrig ? 2048 : 4096, niedrig ? 1024 : 2048, (g, b, h) => {
-    const v = g.createLinearGradient(0, 0, 0, h * 0.55); v.addColorStop(0, '#070b20'); v.addColorStop(0.55, '#15285a'); v.addColorStop(0.86, '#3a5a86'); v.addColorStop(1, '#7f8fa0'); g.fillStyle = v; g.fillRect(0, 0, b, h);
-    g.strokeStyle = 'rgba(170,200,240,.16)'; g.lineWidth = 1; for (let i = 0; i < 24; i++) { g.beginPath(); g.moveTo(i * b / 24, 0); g.lineTo(i * b / 24, h / 2); g.stroke(); } for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo(0, i * h / 12); g.lineTo(b, i * h / 12); g.stroke(); }
-    const r = zufall(77); for (let i = 0; i < 2600; i++) { const y = Math.pow(r(), 1.3) * h * 0.47, s = r(); g.fillStyle = `rgba(${230 + r() * 25 | 0},${235},255,${0.25 + s * 0.7})`; g.beginPath(); g.arc(r() * b, y, 0.5 + s * s * 1.1, 0, 7); g.fill(); }
-  }) }));
-  himmel.renderOrder = -3; szene.add(himmel);
-  const mondBild = malen(512, 512, (g) => { const v = g.createRadialGradient(256, 256, 70, 256, 256, 256); v.addColorStop(0, 'rgba(255,240,200,.55)'); v.addColorStop(0.35, 'rgba(210,220,255,.16)'); v.addColorStop(1, 'rgba(180,200,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 512, 512); g.fillStyle = '#fff3cf'; g.beginPath(); g.arc(256, 256, 84, 0, 7); g.fill(); g.fillStyle = 'rgba(190,170,130,.4)'; [[230, 230, 20], [290, 270, 14], [255, 300, 10], [285, 215, 9]].forEach(([x, y, r]) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }); });
+  // ---- Himmel mit Wolken, Sternen und Mond ----
+  baueHimmel(szene, mond, niedrig);
+  const mondBild = malen(512, 512, (g) => { const v = g.createRadialGradient(256, 256, 70, 256, 256, 256); v.addColorStop(0, 'rgba(255,240,200,.55)'); v.addColorStop(0.35, 'rgba(210,220,255,.16)'); v.addColorStop(1, 'rgba(180,200,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 512, 512); g.fillStyle = '#fff3cf'; g.beginPath(); g.arc(256, 256, 84, 0, 7); g.fill(); g.save(); g.beginPath(); g.arc(256, 256, 84, 0, 7); g.clip(); const r = zufall(21); // Mondmeere, Krater, dunkler Rand
+    [[228, 226, 34], [262, 212, 24], [286, 236, 22], [214, 262, 26], [240, 284, 20], [292, 268, 13], [205, 236, 20]].forEach(([x, y, q]) => { for (let i = 0; i < 14; i++) { const X = x + (r() - 0.5) * q, Y = y + (r() - 0.5) * q, Q = q * (0.4 + r() * 0.6), v2 = g.createRadialGradient(X, Y, 1, X, Y, Q); v2.addColorStop(0, 'rgba(120,118,125,.13)'); v2.addColorStop(1, 'rgba(120,118,125,0)'); g.fillStyle = v2; g.fillRect(0, 0, 512, 512); } });
+    for (let i = 0; i < 90; i++) { const x = 172 + r() * 168, y = 172 + r() * 168, q = 1 + r() * r() * 6; g.fillStyle = `rgba(150,145,140,${0.1 + r() * 0.2})`; g.beginPath(); g.arc(x, y, q, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,245,.3)'; g.beginPath(); g.arc(x, y, q, 2.4, 5); g.stroke(); } const rd = g.createRadialGradient(256, 256, 50, 256, 256, 85); rd.addColorStop(0, 'rgba(90,90,110,0)'); rd.addColorStop(1, 'rgba(90,95,120,.4)'); g.fillStyle = rd; g.fillRect(0, 0, 512, 512); g.restore(); });
   const mondN = new THREE.Sprite(new THREE.SpriteMaterial({ map: mondBild, fog: false, depthWrite: false })); mondN.position.copy(mond).normalize().multiplyScalar(150); mondN.scale.setScalar(37); mondN.renderOrder = -2; szene.add(mondN);
 
   // ---- Kartenrand am Horizont ----
-  const rand = new THREE.Mesh(new THREE.CylinderGeometry(88, 88, 7.5, 64, 1, true, Math.PI * 0.55, Math.PI * 0.95), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, fog: false, color: 0x9aa3b4, map: malen(4096, 160, (g, b, h) => {
-    g.fillStyle = '#ead9ae'; g.fillRect(0, 0, b, h); const n = 48, s = b / n; for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? '#1d1a18' : '#fff6da'; g.fillRect(i * s, h - 46, s, 24); }
+  const rand = new THREE.Mesh(new THREE.CylinderGeometry(88, 88, 3.6, 64, 1, true, Math.PI * 0.55, Math.PI * 0.95), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, fog: false, color: 0x46536e, map: malen(4096, 80, (g, b, h) => {
+    g.scale(1, 0.5); h = 160; g.fillStyle = '#ead9ae'; g.fillRect(0, 0, b, h); const n = 96, s = b / n; for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? '#1d1a18' : '#fff6da'; g.fillRect(i * s, h - 46, s, 24); }
     g.strokeStyle = '#1d1a18'; g.lineWidth = 3; g.strokeRect(-9, h - 46, b + 18, 24); g.beginPath(); g.moveTo(0, h - 14); g.lineTo(b, h - 14); g.stroke();
-    g.fillStyle = '#3a2d1e'; g.font = 'italic 54px "IM Fell", serif'; const w = ['ungefähr 12°', 'so in etwa 13°', '14° oder mehr', 'hier ist Schluss', 'bitte wenden', '15°, glaube ich']; for (let i = 0; i < 12; i++) g.fillText(w[i % 6], (i + 0.2) * b / 12, 78);
-  }) })); rand.position.y = 3; rand.scale.x = -1; szene.add(rand);
+    g.fillStyle = '#3a2d1e'; g.font = 'italic 54px "IM Fell", serif'; const w = ['ungefähr 12°', 'so in etwa 13°', '14° oder mehr', 'hier ist Schluss', 'bitte wenden', '15°, glaube ich']; for (let i = 0; i < 18; i++) { g.save(); g.translate((i + 0.2) * b / 18, 78); g.scale(0.55, 1); g.fillText(w[i % 6], 0, 0); g.restore(); }
+  }) })); rand.position.y = 1.5; rand.scale.x = -1; szene.add(rand);
 
   // ---- Licht ----
-  szene.fog = new THREE.Fog(0x31496f, 22, 105);
-  szene.add(new THREE.HemisphereLight(0x8db0f0, 0x4a4034, niedrig ? 1.35 : 1.15));
-  const mondL = new THREE.DirectionalLight(0xc3d4ff, 2.5); mondL.position.set(-9, 15, -9); mondL.target.position.set(1, 0, 0); szene.add(mondL, mondL.target);
+  szene.fog = new THREE.Fog(0x2a4064, 26, 150);
+  szene.add(new THREE.HemisphereLight(0x6f92dc, 0x2a261f, niedrig ? 1.0 : 0.6));
+  const mondL = new THREE.DirectionalLight(0xb4c8ff, 2.7); mondL.position.set(-9, 15, -9); mondL.target.position.set(1, 0, 0); szene.add(mondL, mondL.target);
   if (!niedrig) { mondL.castShadow = true; mondL.shadow.mapSize.setScalar(guete === 'hoch' ? 2048 : 1024); Object.assign(mondL.shadow.camera, { left: -15, right: 15, top: 14, bottom: -12, near: 1, far: 50 }); mondL.shadow.bias = -0.0006; mondL.shadow.normalBias = 0.03; }
-  const vorn = new THREE.DirectionalLight(0xffcf9a, 1.55); vorn.position.set(5, 7, 14); szene.add(vorn);
+  const vorn = new THREE.DirectionalLight(0xffc79a, 1.0); vorn.position.set(5, 7, 14); szene.add(vorn);
 
   // ---- Boden ----
   const bg = new THREE.PlaneGeometry(64, 52, 190, 150).rotateX(-Math.PI / 2); bg.translate(2, 0, -4);
   const bp = bg.attributes.position; for (let i = 0; i < bp.count; i++) bp.setY(i, hoehe(bp.getX(i), bp.getZ(i))); bg.computeVertexNormals();
   const bm = mat({ roughness: 0.95 }); {
     const p = positionWorld, d = p.x.mul(0.55).add(p.z.mul(0.83)).add(3.2), n = mx_noise_float(p.xz.mul(0.5)), steil = float(1).sub(THREE.TSL.normalWorldGeometry.y);
-    const s = texture(sand, p.xz.mul(0.42)).rgb.mul(vec3(0.72, 0.62, 0.5)), kl = texture(klippe, vec2(p.x.add(p.z).mul(0.16), p.y.mul(0.2))).rgb.mul(vec3(0.95, 0.82, 0.68)), gras = texture(sand, p.xz.mul(0.4)).rgb.mul(vec3(0.33, 0.48, 0.2));
+    const fleck = texture(sand, p.xz.mul(0.09)).r.mul(0.5).add(0.72), s = texture(sand, p.xz.mul(1.15)).rgb.mul(vec3(0.52, 0.43, 0.33)).mul(fleck), kl = texture(klippe, vec2(p.x.add(p.z).mul(0.16), p.y.mul(0.2))).rgb.mul(vec3(0.95, 0.82, 0.68)), gras = texture(sand, p.xz.mul(0.4)).rgb.mul(vec3(0.33, 0.48, 0.2));
     const nass = smoothstep(1.3, 0.1, d.add(sin(p.x.mul(0.9).add(p.z.mul(0.5))).mul(0.25))), gruen = smoothstep(1.3, 2.4, p.y.add(n.mul(0.7)));
-    bm.colorNode = mix(mix(s.mul(mix(float(1), float(0.5), nass)), gras, gruen), kl, smoothstep(0.17, 0.34, steil)); bm.roughnessNode = mix(float(0.95), float(0.35), nass);
+    bm.colorNode = mix(mix(s.mul(mix(float(1), float(0.5), nass)), gras, gruen), kl, smoothstep(0.17, 0.34, steil)); bm.roughnessNode = mix(float(0.95), float(0.22), nass);
+    if (!niedrig) bm.normalNode = THREE.TSL.bumpMap(texture(sand, p.xz.mul(1.15)).r.mul(0.6).add(sin(p.x.mul(7).add(p.z.mul(19)).add(n.mul(5))).mul(0.5).mul(smoothstep(1.5, 4, d)).mul(n.mul(0.5).add(0.5)).mul(0.9)).mul(mix(float(1), float(0.25), nass)), float(1.6));
   }
   const boden = new THREE.Mesh(bg, bm); boden.receiveShadow = true; szene.add(boden);
   const auflegen = (b, t, map, x, z, dreh, deck = 1) => { const g = new THREE.PlaneGeometry(b, t, 14, 14).rotateX(-Math.PI / 2).rotateY(dreh), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + x, hoehe(p.getX(i) + x, p.getZ(i) + z) + 0.025, p.getZ(i) + z); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat({ map, transparent: true, opacity: deck, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.receiveShadow = true; m.raycast = () => {}; szene.add(m); return m; };
@@ -64,28 +64,13 @@ export async function baueStrand(szene, guete) {
   const weg = new THREE.CatmullRomCurve3([[1.3, 3], [3, 1.4], [4.4, -1], [5.8, -3], [7.6, -4.6], [9.6, -6.2], [11.6, -7.8]].map(([x, z]) => new THREE.Vector3(x, 0, z)));
   for (let i = 0; i < 15; i++) { const p = weg.getPointAt(i / 14), t = weg.getTangentAt(i / 14); auflegen(0.62, 0.24, strich, p.x, p.z, Math.atan2(-t.z, t.x), 0.8); }
 
-  // ---- Meer ----
-  const mm = new THREE.MeshBasicNodeMaterial({ fog: true, transparent: true }); {
-    const p = positionWorld, d = p.x.mul(0.55).add(p.z.mul(0.83)).add(3.2), t = zeit, tief = smoothstep(0.2, -9, d);
-    const w = mx_noise_float(vec3(p.x.mul(0.35), p.z.mul(0.9), t.mul(0.35))), w2 = mx_noise_float(vec3(p.x.mul(1.3), p.z.mul(3.2), t.mul(0.7)));
-    const blick = normalize(p.sub(cameraPosition)), mr = normalize(vec2(mond.x, mond.z)), str = max(dot(normalize(blick.xz), mr), 0);
-    const glanz = pow(str, 70).mul(smoothstep(0.08, 0.5, w2.add(w.mul(0.5)))).mul(1.15);
-    const linie = smoothstep(0.05, 0.0, abs(w.add(w2.mul(0.25)).sub(0.24))).mul(0.2).mul(smoothstep(-1, -5, d));
-    const lauf = d.add(sin(t.mul(0.55)).mul(0.35)).add(mx_noise_float(p.xz.mul(0.8)).mul(0.5));
-    const schaum = smoothstep(0.35, 0.05, abs(lauf.add(0.35))).mul(0.75).add(smoothstep(0.16, 0.0, abs(lauf.add(1.7).add(sin(t.mul(0.4)).mul(0.5)))).mul(0.4));
-    mm.colorNode = mix(vec3(0.075, 0.23, 0.29), vec3(0.018, 0.06, 0.15), tief).add(vec3(0.35, 0.5, 0.7).mul(linie)).add(vec3(1, 0.86, 0.6).mul(glanz)).add(vec3(0.62, 0.7, 0.78).mul(schaum));
-    mm.opacityNode = smoothstep(0.75, -1.6, d).mul(0.55).add(0.42);
-    mm.positionNode = positionLocal.add(vec3(0, sin(t.mul(0.9).add(positionLocal.x.mul(0.35)).add(positionLocal.z.mul(0.5))).mul(0.05), 0));
-  }
-  const meer = new THREE.Mesh(new THREE.PlaneGeometry(230, 150, 90, 60).rotateX(-Math.PI / 2).translate(-10, 0, -52), mm); meer.raycast = () => {}; szene.add(meer);
-
   // ---- Bausteine ----
   const holz = mat({ map: scheune, color: 0xc9b094 }), grau = mat({ map: bretter, color: 0xc8c2b8 }), dunkel = mat({ map: scheune, color: 0x7a604a }), eisen = mat({ color: 0x3c4250, metalness: 0.5, roughness: 0.45 }), messing = mat({ color: 0xe0a83e, metalness: 0.65, roughness: 0.28 });
   const setze = (g, x, z, ry = 0, dy = 0) => { g.position.set(x, hoehe(x, z) + dy, z); g.rotation.y = ry; szene.add(g); return g; };
   const G = (...k) => { const g = new THREE.Group(); if (k.length) g.add(...k); return g; };
-  const fertig = (g, d = 0.018) => schatten(umriss(g, d));
+  const fertig = (g) => schatten(g);
   const lichter = [];
-  const laterne = (x, y, z, staerke = 9) => { const g = G(netz(kasten(0.2, 0.05, 0.2), eisen, 0, 0.17, 0), netz(kasten(0.2, 0.04, 0.2), eisen, 0, -0.15, 0), netz(new THREE.ConeGeometry(0.17, 0.14, 4), eisen, 0, 0.26, 0, 0, Math.PI / 4)); const k = netz(kasten(0.15, 0.27, 0.15), new THREE.MeshBasicMaterial({ color: 0xffd58a, fog: false })); k.userData.ohneUmriss = true; [-1, 1].forEach((a) => [-1, 1].forEach((b) => g.add(netz(kasten(0.02, 0.3, 0.02), eisen, a * 0.085, 0, b * 0.085)))); g.add(k); umriss(g, 0.01); const l = new THREE.PointLight(0xffa850, staerke, 11, 1.7); l.position.y = 0.02; g.add(l); lichter.push([l, staerke]); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: schein, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); s.scale.setScalar(2.1); g.add(s); g.position.set(x, y, z); return g; };
+  const laterne = (x, y, z, staerke = 9) => { const g = G(netz(kasten(0.2, 0.05, 0.2), eisen, 0, 0.17, 0), netz(kasten(0.2, 0.04, 0.2), eisen, 0, -0.15, 0), netz(new THREE.ConeGeometry(0.17, 0.14, 4), eisen, 0, 0.26, 0, 0, Math.PI / 4)); const k = netz(kasten(0.15, 0.27, 0.15), new THREE.MeshBasicMaterial({ color: 0xffd58a, fog: false })); [-1, 1].forEach((a) => [-1, 1].forEach((b) => g.add(netz(kasten(0.02, 0.3, 0.02), eisen, a * 0.085, 0, b * 0.085)))); g.add(k); const l = new THREE.PointLight(0xffa850, staerke, 11, 1.7); l.position.y = 0.02; g.add(l); lichter.push([l, staerke]); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: schein, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); s.scale.setScalar(2.1); g.add(s); g.position.set(x, y, z); return g; };
   const schein = malen(128, 128, (g) => { const v = g.createRadialGradient(64, 64, 2, 64, 64, 64); v.addColorStop(0, 'rgba(255,190,100,.6)'); v.addColorStop(0.3, 'rgba(255,150,60,.2)'); v.addColorStop(1, 'rgba(255,120,30,0)'); g.fillStyle = v; g.fillRect(0, 0, 128, 128); });
 
   // Steg = Maßstabsbalken
@@ -95,64 +80,75 @@ export async function baueStrand(szene, guete) {
     steg.position.set(-5.3, 0, -0.1); steg.rotation.y = 0.3; szene.add(steg); fertig(steg);
     steg.add(netz(rohr(0.05, 0.06, 2.3, 8), dunkel, -0.86, 1.1, -0.2)); const l = laterne(-0.86, 2.2, -0.2, 11); steg.add(l); steg.add(laterne(-0.6, 1.0, -8.6, 5)); }
 
+  steg.updateMatrixWorld(true); baueMeer(szene, guete, mond, [[-0.86, 2.2, -0.2, 1], [-0.6, 1.0, -8.6, 0.6]].map(([x, y, z, k]) => [...new THREE.Vector3(x, y, z).applyMatrix4(steg.matrixWorld).toArray(), k]));
+
   // Wrack
   const wrack = G(); { const planke = mat({ map: scheune, color: 0x9a7b5c, side: THREE.DoubleSide });
     const rumpf = (t, w) => { const y = Math.pow(Math.abs(w), 0.55), b = 1.35 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), 2.6)), 0.6) * y; return [Math.sign(w) * b, 1.9 * y * y * y + 0.5 * t * t * y, t * 3.6]; };
-    for (let s = -1; s <= 1; s += 2) for (let r = 0; r < 7; r++) for (let q = 0; q < 6; q++) { if ((q * 7 + r * 3 + (s > 0 ? 5 : 0)) % 11 === 0 || (s > 0 && r > 3 && q > 3)) continue; const a = rumpf(-1 + q / 3, s * (r + 0.05) / 7), b = rumpf(-1 + (q + 0.97) / 3, s * (r + 0.05) / 7), c = rumpf(-1 + (q + 0.97) / 3, s * (r + 0.93) / 7), d = rumpf(-1 + q / 3, s * (r + 0.93) / 7); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...d], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, r * 0.2, 1, r * 0.2, 1, r * 0.2 + 0.18, 0, r * 0.2 + 0.18], 2)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); const m = new THREE.Mesh(g, planke); m.userData.ohneUmriss = true; wrack.add(m); }
+    for (let s = -1; s <= 1; s += 2) for (let r = 0; r < 7; r++) for (let q = 0; q < 6; q++) { if ((q * 7 + r * 3 + (s > 0 ? 5 : 0)) % 11 === 0 || (s > 0 && r > 3 && q > 3)) continue; const a = rumpf(-1 + q / 3, s * (r + 0.05) / 7), b = rumpf(-1 + (q + 0.97) / 3, s * (r + 0.05) / 7), c = rumpf(-1 + (q + 0.97) / 3, s * (r + 0.93) / 7), d = rumpf(-1 + q / 3, s * (r + 0.93) / 7); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...d], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, r * 0.2, 1, r * 0.2, 1, r * 0.2 + 0.18, 0, r * 0.2 + 0.18], 2)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); const m = new THREE.Mesh(g, planke); wrack.add(m); }
     for (let q = -3; q <= 3; q++) for (const s of [-1, 1]) { const pts = []; for (let k = 0; k <= 7; k++) pts.push(new THREE.Vector3(...rumpf(q / 3.6, s * (k + 0.2) / 6.6))); wrack.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 9, 0.065, 6), dunkel)); }
     wrack.add(netz(kasten(0.2, 0.24, 6.6), dunkel, 0, -0.02, 0), netz(kasten(0.2, 2.9, 0.26), dunkel, 0, 1.35, 3.72, 0.16), netz(rohr(0.05, 0.1, 2.6, 8), dunkel, 0, 2.95, 4.6, 1.05), netz(kasten(0.2, 2.2, 0.24), dunkel, 0, 1.1, -3.6, -0.1), netz(rohr(0.09, 0.15, 5, 10), dunkel, 0, 2.4, -0.3, 0.1, 0, 0.06), netz(rohr(0.05, 0.05, 2.9, 8), dunkel, -0.12, 3.9, -0.1, 0, 0, Math.PI / 2 + 0.16));
-    const st = new THREE.PlaneGeometry(2.5, 2.2, 12, 10), sp = st.attributes.position; for (let i = 0; i < sp.count; i++) { const x = sp.getX(i), y = sp.getY(i); sp.setZ(i, 0.35 * Math.cos(x * 1.1) * (1 - (y / 1.1) ** 2) + 0.05 * Math.sin(x * 7)); if (y < -1) sp.setY(i, y + 0.5 * Math.abs(Math.sin(x * 4.3)) + (x > 0.4 ? 0.6 : 0)); } st.computeVertexNormals(); const segel = new THREE.Mesh(st, mat({ color: 0xd8c9a4, side: THREE.DoubleSide })); segel.userData.ohneUmriss = true; segel.position.set(-0.2, 2.75, 0); segel.rotation.z = 0.16; wrack.add(segel);
-    wrack.position.set(0.1, -0.35, -5.4); wrack.rotation.set(-0.1, 0.62, -0.42); szene.add(wrack); fertig(wrack, 0.016); }
+    const st = new THREE.PlaneGeometry(2.5, 2.2, 12, 10), sp = st.attributes.position; for (let i = 0; i < sp.count; i++) { const x = sp.getX(i), y = sp.getY(i); sp.setZ(i, 0.35 * Math.cos(x * 1.1) * (1 - (y / 1.1) ** 2) + 0.05 * Math.sin(x * 7)); if (y < -1) sp.setY(i, y + 0.5 * Math.abs(Math.sin(x * 4.3)) + (x > 0.4 ? 0.6 : 0)); } st.computeVertexNormals(); const tuch = malen(512, 512, (g) => { g.fillStyle = '#b9a988'; g.fillRect(0, 0, 512, 512); const r = zufall(3); for (let i = 0; i < 512; i += 3) { g.fillStyle = `rgba(60,45,30,${0.03 + r() * 0.07})`; g.fillRect(i, 0, 1, 512); g.fillRect(0, i, 512, 1); } for (let i = 1; i < 5; i++) { g.fillStyle = 'rgba(50,36,22,.5)'; g.fillRect(i * 102, 0, 3, 512); for (let y = 0; y < 512; y += 12) g.fillRect(i * 102 - 4, y, 11, 2); } for (let i = 0; i < 26; i++) { const x = r() * 512, y = 512 - r() * r() * 512, q = 20 + r() * 80, v = g.createRadialGradient(x, y, 1, x, y, q); v.addColorStop(0, `rgba(58,44,30,${0.15 + r() * 0.3})`); v.addColorStop(1, 'rgba(60,46,30,0)'); g.fillStyle = v; g.fillRect(0, 0, 512, 512); } }); const segel = new THREE.Mesh(st, mat({ map: tuch, side: THREE.DoubleSide })); segel.position.set(-0.2, 2.75, 0); segel.rotation.z = 0.16; wrack.add(segel);
+    wrack.position.set(0.1, -0.35, -5.4); wrack.rotation.set(-0.1, 0.62, -0.42); szene.add(wrack); fertig(wrack); }
 
   // Schiffsglocke am Balken
   const glocke = G(); let schwing; { glocke.add(netz(rohr(0.08, 0.1, 2.1, 10), dunkel, -0.55, 0.95, 0, 0, 0, 0.05), netz(rohr(0.08, 0.1, 2.1, 10), dunkel, 0.55, 0.95, 0, 0, 0, -0.05), netz(kasten(1.45, 0.14, 0.16), dunkel, 0, 2.0, 0));
-    schwing = G(netz(drehkoerper([[0, 0], [0.09, -0.02], [0.16, -0.1], [0.19, -0.3], [0.24, -0.44], [0.3, -0.5], [0.27, -0.5], [0, -0.42]]), messing), netz(kugel(0.06), eisen, 0, -0.52, 0), netz(rohr(0.012, 0.012, 0.35, 6), mat({ color: 0xd8c9a4 }), 0, -0.72, 0)); schwing.position.y = 1.9; glocke.add(schwing); setze(glocke, 2.7, -2.2, -0.2); fertig(glocke, 0.016); }
+    schwing = G(netz(drehkoerper([[0, 0], [0.09, -0.02], [0.16, -0.1], [0.19, -0.3], [0.24, -0.44], [0.3, -0.5], [0.27, -0.5], [0, -0.42]]), messing), netz(kugel(0.06), eisen, 0, -0.52, 0), netz(rohr(0.012, 0.012, 0.35, 6), mat({ color: 0xd8c9a4 }), 0, -0.72, 0)); schwing.position.y = 1.9; glocke.add(schwing); setze(glocke, 2.7, -2.2, -0.2); fertig(glocke); }
 
   // Proviantkiste mit Zwieback
   const kiste = G(); { const auf_ = malen(256, 128, (g) => { g.fillStyle = '#c9a877'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#2b1c10'; g.textAlign = 'center'; g.font = '34px "IM Fell", serif'; g.fillText('Verpflegung', 128, 58); g.font = 'italic 26px "IM Fell", serif'; g.fillText('erste Klasse', 128, 94); });
     kiste.add(netz(kasten(0.95, 0.55, 0.65), holz, 0, 0.27, 0), netz(kasten(0.6, 0.3, 0.02), mat({ map: auf_ }), 0, 0.29, 0.335), netz(kasten(0.99, 0.07, 0.69), dunkel, 0.1, 0.62, -0.18, -0.5, 0.1, 0)); [-1, 1].forEach((s) => kiste.add(netz(kasten(0.08, 0.57, 0.69), dunkel, s * 0.45, 0.28, 0)));
-    for (let i = 0; i < 3; i++) kiste.add(netz(kasten(0.2, 0.05, 0.15), mat({ color: 0xe0b878 }), -0.2 + i * 0.2, 0.57, 0.22, 0.2, i, 0)); setze(kiste, 0.6, -0.9, 0.3, -0.05); fertig(kiste, 0.016); }
+    for (let i = 0; i < 3; i++) kiste.add(netz(kasten(0.2, 0.05, 0.15), mat({ color: 0xe0b878 }), -0.2 + i * 0.2, 0.57, 0.22, 0.2, i, 0)); setze(kiste, 0.6, -0.9, 0.3, -0.05); fertig(kiste); }
 
   // Regentonne
-  const tonne = G(); { tonne.add(netz(drehkoerper([[0, 0], [0.33, 0], [0.42, 0.45], [0.34, 0.92], [0.29, 0.92], [0.29, 0.8], [0, 0.8]]), holz)); [0.16, 0.46, 0.76].forEach((y) => tonne.add(netz(new THREE.TorusGeometry(y === 0.46 ? 0.42 : 0.385, 0.02, 8, 28), eisen, 0, y, 0, Math.PI / 2))); const w = netz(new THREE.CircleGeometry(0.29, 24).rotateX(-Math.PI / 2), mat({ color: 0x2a5068, roughness: 0.08, metalness: 0.3 }), 0, 0.84, 0); w.userData.ohneUmriss = true; tonne.add(w); setze(tonne, -5.0, 3.1, 0, -0.04); fertig(tonne, 0.016); }
+  const tonne = G(); { tonne.add(netz(drehkoerper([[0, 0], [0.33, 0], [0.42, 0.45], [0.34, 0.92], [0.29, 0.92], [0.29, 0.8], [0, 0.8]]), holz)); [0.16, 0.46, 0.76].forEach((y) => tonne.add(netz(new THREE.TorusGeometry(y === 0.46 ? 0.42 : 0.385, 0.02, 8, 28), eisen, 0, y, 0, Math.PI / 2))); const w = netz(new THREE.CircleGeometry(0.29, 24).rotateX(-Math.PI / 2), mat({ color: 0x2a5068, roughness: 0.08, metalness: 0.3 }), 0, 0.84, 0); tonne.add(w); setze(tonne, -5.0, 3.1, 0, -0.04); fertig(tonne); }
 
   // Kartenrohr
-  const kartenrohr = G(netz(rohr(0.085, 0.085, 0.85, 16), mat({ color: 0x8a3b28 }), 0, 0, 0, 0, 0, Math.PI / 2), netz(rohr(0.1, 0.1, 0.12, 16), messing, -0.42, 0, 0, 0, 0, Math.PI / 2), netz(rohr(0.1, 0.1, 0.12, 16), messing, 0.42, 0, 0, 0, 0, Math.PI / 2)); setze(kartenrohr, -1.7, -0.9, 0.5, 0.11); fertig(kartenrohr, 0.016);
+  const kartenrohr = G(netz(rohr(0.085, 0.085, 0.85, 16), mat({ color: 0x8a3b28 }), 0, 0, 0, 0, 0, Math.PI / 2), netz(rohr(0.1, 0.1, 0.12, 16), messing, -0.42, 0, 0, 0, 0, Math.PI / 2), netz(rohr(0.1, 0.1, 0.12, 16), messing, 0.42, 0, 0, 0, 0, Math.PI / 2)); setze(kartenrohr, -1.7, -0.9, 0.5, 0.11); fertig(kartenrohr);
 
   // Fels: ein Tintenklecks aus Stein
   const fels = G(), felsLeib = G(); fels.add(felsLeib); { const m = mat({ color: 0x0c0d15, roughness: 0.16, metalness: 0.25 });
     const k = netz(new THREE.SphereGeometry(1, 72, 48), m, 0, 0.95, 0); { const p = k.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), q = 1 + 0.09 * Math.sin(a * 5 + 1) * (1 - y * y) + 0.05 * Math.sin(y * 7 + a * 3) + (y < -0.3 ? 0.18 * Math.max(0, Math.sin(a * 7)) : 0); p.setXYZ(i, x * q * 1.45, y * q * 1.18, z * q * 1.2); } k.geometry.computeVertexNormals(); }
     felsLeib.add(k); [[-1.75, 0.12, 0.6, 0.24], [1.7, 0.1, 0.8, 0.2], [-1.35, 0.08, 1.2, 0.13], [0.5, 0.1, 1.55, 0.17], [2.05, 0.06, 0.45, 0.1], [-2.05, 0.05, 0.1, 0.1]].forEach(([x, y, z, r]) => { const t = netz(kugel(r), m, x, y, z); t.scale.y = 0.55; felsLeib.add(t); });
-    fertig(felsLeib, 0.03); }
+    fertig(felsLeib); }
   const felsOrt = { x: 5.7, z: -3.0 }; setze(fels, felsOrt.x, felsOrt.z, -0.35, -0.1);
   // Reisegepäck
-  const gepaeck = G(); { const kof = (b, h, t, f, x, z, y = 0, r = 0) => { const g = G(netz(kasten(b, h, t), mat({ color: f }), 0, h / 2, 0), netz(new THREE.TorusGeometry(0.09, 0.02, 8, 12, Math.PI), eisen, 0, h, 0)); [-0.3, 0.3].forEach((q) => g.add(netz(kasten(0.06, h + 0.02, t + 0.02), dunkel, q * b, h / 2, 0))); g.position.set(x, y, z); g.rotation.y = r; return g; };
-    gepaeck.add(kof(0.95, 0.62, 0.3, 0x9a4a2a, -0.9, 1.75, 0, 0.15), kof(0.75, 0.5, 0.28, 0x2f6b5a, 0.35, 1.9, 0, -0.2), kof(0.55, 0.36, 0.24, 0xc7992e, -0.85, 1.75, 0.63, 0.3)); setze(gepaeck, felsOrt.x, felsOrt.z, -0.35); fertig(gepaeck, 0.014); }
-  const hut = G(netz(rohr(0.62, 0.62, 0.05, 28), mat({ color: 0x6a4a2c })), netz(rohr(0.3, 0.38, 0.36, 24), mat({ color: 0x6a4a2c }), 0, 0.2, 0), netz(rohr(0.385, 0.39, 0.08, 24), mat({ color: 0x9c2f35 }), 0, 0.07, 0)); hut.position.set(0.1, 2.08, 0); hut.rotation.set(0.05, 0, -0.14); felsLeib.add(hut); fertig(hut, 0.016);
+  const gepaeck = G(); { const leder = malen(256, 256, (g) => { g.fillStyle = '#c4b8a8'; g.fillRect(0, 0, 256, 256); const r = zufall(17); for (let i = 0; i < 900; i++) { g.strokeStyle = r() < 0.6 ? `rgba(40,25,15,${r() * 0.22})` : `rgba(255,240,215,${r() * 0.2})`; g.lineWidth = 0.6 + r() * 1.6; const x = r() * 256, y = r() * 256; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 34, y + (r() - 0.5) * 22); g.stroke(); } for (let i = 0; i < 40; i++) { const x = r() < 0.5 ? r() * 256 : Math.round(r()) * 256, y = Math.round(r()) * 256, q = 12 + r() * 40, v = g.createRadialGradient(x, y, 1, x, y, q); v.addColorStop(0, 'rgba(35,22,14,.4)'); v.addColorStop(1, 'rgba(35,22,14,0)'); g.fillStyle = v; g.fillRect(0, 0, 256, 256); } }), kof = (b, h, t, f, x, z, y = 0, r = 0) => { const g = G(netz(kasten(b, h, t), mat({ map: leder, color: f, roughness: 0.6 }), 0, h / 2, 0), netz(new THREE.TorusGeometry(0.09, 0.02, 8, 12, Math.PI), eisen, 0, h, 0)); [-0.3, 0.3].forEach((q) => g.add(netz(kasten(0.06, h + 0.02, t + 0.02), dunkel, q * b, h / 2, 0))); g.position.set(x, y, z); g.rotation.y = r; return g; };
+    gepaeck.add(kof(0.95, 0.62, 0.3, 0x8a4a30, -0.9, 1.75, 0, 0.15), kof(0.75, 0.5, 0.28, 0x4f6a55, 0.35, 1.9, 0, -0.2), kof(0.55, 0.36, 0.24, 0xa8803f, -0.85, 1.75, 0.63, 0.3)); setze(gepaeck, felsOrt.x, felsOrt.z, -0.35); fertig(gepaeck); }
+  const hut = G(netz(rohr(0.62, 0.62, 0.05, 28), mat({ color: 0x6a4a2c })), netz(rohr(0.3, 0.38, 0.36, 24), mat({ color: 0x6a4a2c }), 0, 0.2, 0), netz(rohr(0.385, 0.39, 0.08, 24), mat({ color: 0x9c2f35 }), 0, 0.07, 0)); hut.position.set(0.1, 2.08, 0); hut.rotation.set(0.05, 0, -0.14); felsLeib.add(hut); fertig(hut);
   // Kasse mit Schranke
-  const kasse = G(); const K = kuno(); { const rot = mat({ map: bretter, color: 0xd4493f }), creme = mat({ map: bretter, color: 0xf3e6c4 });
+  const kasse = G(); { const rot = mat({ map: bretter, color: 0xa04a3e }), creme = mat({ map: bretter, color: 0xf3e6c4 });
     kasse.add(netz(kasten(1.5, 0.95, 1.2), rot, 0, 0.47, 0), netz(kasten(1.7, 0.08, 0.5), dunkel, 0, 0.98, 0.6)); [-1, 1].forEach((a) => [-1, 1].forEach((b) => kasse.add(netz(kasten(0.09, 1.5, 0.09), creme, a * 0.7, 1.65, b * 0.55))));
     kasse.add(netz(kasten(1.5, 1.5, 0.06), rot, 0, 1.65, -0.57)); for (let i = 0; i < 6; i++) kasse.add(netz(kasten(0.32, 0.07, 1.75), i % 2 ? rot : creme, -0.8 + i * 0.32, 2.48, 0.08, 0.16));
     const t = malen(512, 128, (g) => { g.fillStyle = '#f7ebc8'; g.fillRect(0, 0, 512, 128); g.strokeStyle = '#8e2b22'; g.lineWidth = 8; g.strokeRect(8, 8, 496, 112); g.fillStyle = '#2b1c10'; g.textAlign = 'center'; g.font = '66px "IM Fell", serif'; g.fillText('Nur mit Karte', 256, 86); }); kasse.add(netz(kasten(1.75, 0.44, 0.05), mat({ map: t }), 0, 2.82, 0.5));
-    K.obj.position.set(0, 0.5, 0); K.obj.scale.setScalar(1.05); kasse.add(K.obj); kasse.add(laterne(-0.62, 2.12, 0.62, 7)); setze(kasse, 7.25, -0.7, -0.55, -0.1); kasse.position.y = hoehe(6.9, -0.6) - 0.1; fertig(kasse, 0.014); }
-  const schranke = G(), balken = G(); { schranke.add(netz(rohr(0.1, 0.12, 1.15, 12), eisen, 0, 0.55, 0)); for (let i = 0; i < 7; i++) balken.add(netz(rohr(0.055, 0.055, 0.42, 10), mat({ color: i % 2 ? 0xf5f0e2 : 0xc93a32 }), -0.25 - i * 0.42, 0, 0, 0, 0, Math.PI / 2)); balken.position.set(0, 1.0, 0.12); schranke.add(balken); setze(schranke, 6.7, -1.9, 0.5); fertig(schranke, 0.013); }
-  const schild = G(netz(rohr(0.05, 0.05, 1.1, 8), dunkel, 0, 0.5, 0), netz(kasten(1.15, 0.55, 0.05), mat({ map: malen(384, 184, (g) => { g.fillStyle = '#ead9ae'; g.fillRect(0, 0, 384, 184); g.fillStyle = '#2b1c10'; g.textAlign = 'center'; g.font = '52px "IM Fell", serif'; g.fillText('Naturdenkmal', 192, 78); g.font = 'italic 38px "IM Fell", serif'; g.fillText('Bitte nicht füttern', 192, 138); }) }), 0, 1.1, 0.04)); setze(schild, 2.95, -4.0, 0.15); schild.position.y = Math.max(schild.position.y, 0.1); fertig(schild, 0.013);
+    K.obj.position.set(0, 0.42, -0.1); kasse.add(K.obj); kasse.add(laterne(-0.62, 2.12, 0.62, 3.2)); setze(kasse, 7.25, -0.7, -0.55, -0.1); kasse.position.y = hoehe(6.9, -0.6) - 0.1; fertig(kasse); }
+  const schranke = G(), balken = G(); { schranke.add(netz(rohr(0.1, 0.12, 1.15, 12), eisen, 0, 0.55, 0)); for (let i = 0; i < 7; i++) balken.add(netz(rohr(0.055, 0.055, 0.42, 10), mat({ color: i % 2 ? 0xf5f0e2 : 0xc93a32 }), -0.25 - i * 0.42, 0, 0, 0, 0, Math.PI / 2)); balken.position.set(0, 1.0, 0.12); schranke.add(balken); setze(schranke, 6.7, -1.9, 0.5); fertig(schranke); }
+  const schild = G(netz(rohr(0.05, 0.05, 1.1, 8), dunkel, 0, 0.5, 0), netz(kasten(1.15, 0.55, 0.05), mat({ map: malen(384, 184, (g) => { g.fillStyle = '#ead9ae'; g.fillRect(0, 0, 384, 184); g.fillStyle = '#2b1c10'; g.textAlign = 'center'; g.font = '52px "IM Fell", serif'; g.fillText('Naturdenkmal', 192, 78); g.font = 'italic 38px "IM Fell", serif'; g.fillText('Bitte nicht füttern', 192, 138); }) }), 0, 1.1, 0.04)); setze(schild, 2.95, -4.0, 0.15); schild.position.y = Math.max(schild.position.y, 0.1); fertig(schild);
 
   // ---- Umgebung aus Hicore Ride ----
   const stein = mat({ map: felsT, color: 0x9a96a0 }), gross = [felsM, felsM2, felsM3].map((m) => { let g; m.updateMatrixWorld(true); m.traverse((o) => { if (o.isMesh) g = o.geometry.clone().applyMatrix4(o.matrixWorld); }); if (!g.attributes.uv) { const p = g.attributes.position, u = []; for (let i = 0; i < p.count; i++) u.push((p.getX(i) + p.getZ(i) * 0.6) * 0.6, p.getY(i) * 0.7); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); } g.deleteAttribute('color'); return g; });
-  [[3.7, -4.9, 0.9, 1], [7.5, -4.9, 0.6, 2.2], [8.6, -1.6, 0.8, 0.5], [-8.6, 0.6, 0.8, 1.7], [-7.9, 5.6, 0.7, 0.4], [-3.0, -4.6, 0.5, 3], [-9.6, -2.6, 1.1, 2.6], [8.8, 3.9, 0.9, 4], [4.4, -6.6, 1.1, 5]].forEach(([x, z, s, r], i) => { const m = netz(gross[i % 3], stein); m.scale.setScalar(s); setze(m, x, z, r, -0.12 * s); fertig(m, 0.02); });
+  [[3.7, -4.9, 0.9, 1], [7.5, -4.9, 0.6, 2.2], [9.6, -2.9, 0.8, 0.5], [-8.6, 0.6, 0.8, 1.7], [-7.9, 5.6, 0.7, 0.4], [-3.0, -4.6, 0.5, 3], [-9.6, -2.6, 1.1, 2.6], [8.8, 3.9, 0.9, 4], [4.4, -6.6, 1.1, 5]].forEach(([x, z, s, r], i) => { const m = netz(gross[i % 3], stein); m.scale.setScalar(s); setze(m, x, z, r, -0.32 * s); fertig(m); });
   [[-2.6, 1.3, 0.12], [1.9, 0.9, 0.09], [-3.7, 5.3, 0.13], [3.4, 4.6, 0.1]].forEach(([x, z, s], i) => { const m = muschelM.clone(true); m.scale.setScalar(s * 2); m.traverse((o) => { if (o.isMesh) o.material = i % 2 ? messingMuschel : perle; }); setze(m, x, z, i * 2, 0.03); schatten(m); });
   const moewen = [[3.3, 0, 0, glocke], [-5.8, 1.32, -4.4]].map(([, y, , an], i) => { const m = moeweM.clone(true); m.traverse((o) => { if (o.isMesh) { const alt = o.material; o.material = mat({ color: alt.color, roughness: 0.8 }); } }); m.scale.setScalar(0.95); if (an) { m.position.set(0.35, 2.06, 0); m.rotation.y = -0.6; an.add(m); } else { m.position.set(0.86, 1.62, -8.9); m.rotation.y = 0.8; steg.add(m); } schatten(m); return m; });
   // Dorf Vorläufig
-  const dorf = G(); [[10.6, -8.6, 0.3, 0xb98a68], [12.3, -7.9, -0.2, 0x9aa58a], [11.7, -10.0, 0.1, 0xa89a88], [13.9, -9.0, 0.5, 0xb07a6a]].forEach(([x, z, r, f], i) => { const g = G(netz(kasten(1.3, 1.2, 1.1), mat({ map: bretter, color: f }), 0, 0.5, 0)); const d = netz(new THREE.ConeGeometry(1.15, 0.95, 4), mat({ color: 0x5a3430 }), 0, 1.57, 0, 0, Math.PI / 4); g.add(d); [-0.32, 0.32].forEach((q) => { const w = netz(kasten(0.24, 0.32, 0.03), new THREE.MeshBasicMaterial({ color: 0xffc567, fog: false }), q, 0.62, 0.56); w.userData.ohneUmriss = true; g.add(w); }); setze(g, x, z, r); fertig(g, 0.02); });
+  const dorf = G(), strohT = malen(256, 256, (g) => { g.fillStyle = '#6b5636'; g.fillRect(0, 0, 256, 256); const r = zufall(12); for (let i = 0; i < 5200; i++) { const h = r(); g.strokeStyle = h < 0.4 ? 'rgba(40,28,16,.5)' : h < 0.8 ? 'rgba(160,132,84,.45)' : 'rgba(205,180,125,.4)'; const x = r() * 256, y = r() * 256; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 7, y + 14 + r() * 26); g.stroke(); } }); strohT.wrapS = strohT.wrapT = THREE.RepeatWrapping; strohT.repeat.set(4, 1.5);
+  const stroh = mat({ map: strohT, bumpMap: strohT, bumpScale: 4, side: THREE.DoubleSide }), fenster = new THREE.MeshBasicMaterial({ color: 0xffb24d, fog: false });
+  [[10.6, -8.6, 0.3, 0xa98a70], [12.3, -7.9, -0.2, 0x8f9a86], [11.7, -10.0, 0.1, 0x9b8f82], [13.9, -9.0, 0.5, 0xa07868]].forEach(([x, z, r, f]) => { const wand = mat({ map: bretter, color: f }), g = G(netz(kasten(1.35, 0.95, 1.1), wand, 0, 0.78, 0), netz(kasten(1.8, 0.07, 1.75), dunkel, 0, 0.3, 0.12), netz(kasten(0.26, 0.6, 0.03), dunkel, 0.32, 0.64, 0.56)); // Pfahlbau mit Palmstrohdach
+    [-0.8, 0.8].forEach((a) => [-0.65, 0.9].forEach((b) => g.add(netz(rohr(0.045, 0.055, b > 0 ? 2.1 : 1.0, 7), dunkel, a, b > 0 ? 0.35 : -0.1, b)))); g.add(netz(kasten(1.6, 0.04, 0.04), dunkel, 0, 0.72, 0.9));
+    [[1.35, 0.75, 1.62], [0.98, 0.62, 1.98]].forEach(([q, h, y]) => { const d = netz(new THREE.ConeGeometry(q, h, 18, 3, true), stroh, 0, y, 0.08), p = d.geometry.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < -h * 0.4) p.setY(i, p.getY(i) - (i % 3) * 0.05); d.geometry.computeVertexNormals(); g.add(d); });
+    g.add(netz(kasten(0.3, 0.32, 0.03), fenster, -0.3, 0.86, 0.56), netz(kasten(0.02, 0.32, 0.04), dunkel, -0.3, 0.86, 0.565), netz(kasten(0.3, 0.02, 0.04), dunkel, -0.3, 0.86, 0.565)); setze(g, x, z, r, 0.25); fertig(g); });
   szene.add(dorf);
-  const plaetze = [['kiefer2', 9.2, -11.0, 0.8], ['kiefer', 8.1, -7.4, 0.8], ['kiefer', 10.2, -4.2, 0.9], ['kiefer2', 13.6, -5.2, 0.85], ['kiefer', 6.6, -8.2, 0.75], ['kiefer', 15.6, -9.5, 1, 1], ['kiefer2', 11.8, -1.2, 0.95], ['eiche', 9.9, 1.4, 1.05], ['kiefer', -9.2, 4.6, 1.05], ['kiefer2', -11.4, 2.6, 0.95], ['kiefer', -12.4, 7.2, 1, 1], ['kiefer', 14.6, 1.6, 1.05, 1], ['busch', 8.4, 0.4, 1], ['busch2', 8.0, -6.0, 1], ['busch', 9.0, -2.9, 0.8], ['busch2', -7.2, 4.4, 1.1], ['busch', -8.3, 2.7, 1], ['busch2', 7.9, 2.8, 1.1], ['busch', 10.8, 4.4, 1.2, 1], ['busch2', 9.4, -6.9, 1.1, 1], ['busch', -9.8, 6.8, 1.2, 1], ['busch2', 12.4, -4.0, 1.2, 1]];
-  const dreieckeBaum = await wald(szene, plaetze, hoehe, !niedrig);
+  const plaetze = [['palme1', 9.6, -3.4, 1, 2.6], ['palme2', 8.4, 0.9, 1, 1.2], ['palme3', -7.9, 3.4, 1, 0.4], ['palme1', -9.2, 5.6, 1.05, 4], ['palme2', 8.0, -7.6, 0.8, 2], ['palme3', 10.8, 2.6, 1.1, 3.6], ['palme1', 6.9, -8.6, 0.72, 0.6], ['palme2', -11.4, 3.2, 0.95],
+    ['fern1', 9.2, -11.4, 0.8], ['fern2', 13.6, -5.4, 1], ['fern1', 15.6, -9.5, 1], ['fern2', 12.0, -1.6, 1], ['fern1', 14.6, 1.6, 1], ['fern2', 15.4, -12.4, 0.9], ['fern1', 17.6, -6.8, 1.1], ['fern2', -12.6, 7.2, 1.1], ['fern1', 11.9, -12.6, 0.8], ['fern2', 17.8, -2.0, 1.1],
+    ['banane', 9.0, -2.2, 1], ['banane', 8.2, -6.2, 0.9], ['banane', -8.6, 2.2, 1], ['banane', 10.4, 0.2, 1.2], ['banane', 11.4, -4.6, 1.2], ['farn', 8.0, 2.2, 1], ['farn', 7.9, -5.5, 0.9], ['farn', -7.4, 4.8, 1.1], ['farn', -8.8, 3.6, 1.2], ['farn', 8.9, 3.2, 1.2], ['farn', 9.6, -6.0, 1.1], ['farn', 9.3, -0.6, 1.2],
+    ['strauch', 8.6, -3.4, 1.1], ['strauch', 9.0, 1.9, 1.3], ['strauch', -9.6, 4.3, 1.4], ['strauch', 10.4, -6.7, 1.3], ['strauch', 11.6, 1.2, 1.5], ['strauch', 10.2, 4.0, 1.4], ['strauch', 12.6, -3.2, 1.5], ['strauch', 6.9, -7.4, 0.9], ['bluete', 7.7, 3.4, 0.9], ['bluete', -7.0, 5.6, 0.9], ['bluete', 8.3, -4.7, 0.9], ['bluete', 9.9, -1.9, 1.2]];
+  { const r = zufall(31); for (let i = 0, n = 0; i < 4000 && n < 150; i++) { const x = -14 + r() * 28, z = -11 + r() * 18, h = hoehe(x, z); if (h < 0.62 + r() * 1.2 || (Math.abs(quer(x, z) - 1.1) < 1.3 && auf(x, z) > 2) || ufer(x, z) < 6.3 || (Math.abs(x) < 6.6 && z > 1)) continue; plaetze.push(['gras', x, z, 0.7 + r() * 0.8]); n++; } }
+  const dreieckeBaum = pflanzen(szene, plaetze, hoehe, guete, mond);
   // Glühwürmchen
   const wn = niedrig ? 14 : 34, funken = new THREE.InstancedMesh(new THREE.SphereGeometry(0.022, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffe07a, fog: false }), wn), fr = zufall(5), fo = Array.from({ length: wn }, () => [6 + fr() * 6, fr() * 1.6 + 0.4, -6 + fr() * 8, fr() * 9]); funken.frustumCulled = false; funken.raycast = () => {}; szene.add(funken);
 
   // ---- Figuren ----
-  const B = bastian(), E = enno(); setze(B.obj, -1.3, 2.4, 0.2); setze(E.obj, -3.7, 0.4, 0.75);
+  setze(B.obj, -1.3, 2.4, 0.2); setze(E.obj, -3.7, 0.4, 0.75);
   const figuren = { bastian: B, enno: E, kuno: K };
 
   // ---- Klickflächen und Standplätze ----
