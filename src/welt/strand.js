@@ -204,7 +204,7 @@ export async function baueStrand(szene, guete) {
   const erlaubt = (x, z) => { const u = auf(x, z), v = quer(x, z); if (ufer(x, z) < 0.75 || Math.abs(x) > 7 || z > 7.6) return false; if (u > 5.0 && Math.abs(v - 1.1) > 1.2 && z < 0) return false; return u < 5.6 || !!st.wegFrei; };
 
   // Kameraeinstellungen: Ort, Blickpunkt, Öffnung
-  const kameras = { total: [[-0.3, 3.7, 13.2], [0.55, 1.35, -1.2], 40], ankunft: [[2.6, 1.9, 7.4], [-0.6, 1.25, 0.2], 40], enno: [[-0.9, 1.95, 4.0], [-3.2, 1.55, 0.5], 40], kuno: [[2.7, 2.3, 4.7], [6.5, 2.05, -0.8], 40], fels: [[2.4, 2.6, 4.2], [5.4, 1.35, -2.4], 42] };
+  const kameras = { total: [[-0.3, 3.7, 13.2], [0.55, 1.35, -1.2], 40], ankunft: [[2.6, 1.9, 7.4], [-0.6, 1.25, 0.2], 40], enno: [[-0.9, 1.95, 4.0], [-3.2, 1.55, 0.5], 40], kuno: [[3.3, 2.25, 3.9], [6.3, 1.9, -0.8], 36], fels: [[2.4, 2.6, 4.2], [5.4, 1.35, -2.4], 42] };
   zeige({ szene: '' });
   return { boden, ziele, figuren, fels, st, zeige, szeneSpiel, bewege, hindernisse, erlaubt, kameras, laeute: () => { glockeT = 0; }, dreieckeBaum, start: [-1.3, 2.4] };
 }

@@ -48,15 +48,16 @@ let hoeheAn;
 function laufe(dt) {
   const B = welt.figuren.bastian, o = B.obj; if (!gang) { B.geht = Math.max(0, B.geht - dt * 6); return; }
   const g = gang, dx = g.x - o.position.x, dz = g.z - o.position.z, d = Math.hypot(dx, dz); g.t += dt;
-  if (d < 0.07 || g.t > 9) {
+  if (d < 0.07 || g.t > 14) {
     if (d >= 0.07) { o.position.x = g.x; o.position.z = g.z; }
     B.geht = Math.max(0, B.geht - dt * 6); const rest = g.blick ? drehe(o, g.blick.x, g.blick.z, dt, 11) : 0;
-    o.position.y = hoeheAn(o.position.x, o.position.z); if (rest < 0.12 || g.t > 10) { gang = null; g.ok(true); } return;
+    o.position.y = hoeheAn(o.position.x, o.position.z); if (rest < 0.12 || g.t > 15) { gang = null; g.ok(true); } return;
   }
-  const v = Math.min(d, dt * 2.3); let x = o.position.x + dx / d * v, z = o.position.z + dz / d * v;
+  B.tempo += (1.6 + 0.6 * Math.min(1, Math.max(0, (d - 2) / 3)) - B.tempo) * Math.min(1, dt * 3); // weite Wege etwas zügiger
+  const v = Math.min(d, dt * B.tempo); let x = o.position.x + dx / d * v, z = o.position.z + dz / d * v;
   for (const [hx, hz, r] of welt.hindernisse()) { const ex = x - hx, ez = z - hz, e = Math.hypot(ex, ez); if (e < r && Math.hypot(g.x - hx, g.z - hz) > r - 0.02) { const s = Math.sign(ex * dz - ez * dx) || 1, q = v * 0.9; x = hx + ex / (e || 1) * r + (-ez * -s) / (e || 1) * q; z = hz + ez / (e || 1) * r + (ex * -s) / (e || 1) * q; } }
   drehe(o, x + (x - o.position.x) * 20, z + (z - o.position.z) * 20, dt); o.position.set(x, hoeheAn(x, z), z); B.geht = Math.min(1, B.geht + dt * 7);
-  schrittT += dt; if (schrittT > 0.42) { schrittT = 0; klang.spiel('schritt'); }
+  schrittT += dt; if (schrittT > 0.6 / B.tempo) { schrittT = 0; klang.spiel('schritt'); }
 }
 
 // ---------- Bühne: das, was die Logik auslöst ----------

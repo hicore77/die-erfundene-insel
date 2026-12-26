@@ -3,10 +3,13 @@ import * as THREE from 'three';
 import { netz, rohr, mat, malen, modellMitBewegung, schatten, klemme } from './grund.js';
 const { positionLocal, attribute, uniform, vec3 } = THREE.TSL;
 
+export const GEHTEMPO = 0.86; // so schnell (m/s) schieben die Füße in der Gehbewegung nach hinten, gemessen an Bastian
+
 class Figur {
-  constructor(gltf, { groesse = 1, takt = 1.45, start = 0 }) {
+  constructor(gltf, { groesse = 1, start = 0 }) {
     this.obj = new THREE.Group(); const leib = gltf.scene; leib.scale.multiplyScalar(groesse); this.obj.add(leib);
-    this.geht = 0; this.redet = 0; this.t = start * 7; this.takt = takt / groesse; this.offen = uniform(0);
+    this.geht = 0; this.redet = 0; this.t = start * 7; this.leib = leib; this.tempo = 1.6; // Schrittempo in m/s, der Gehschritt passt sich an
+    this.offen = uniform(0);
     leib.traverse((o) => {
       if (o.isBone) { if (o.name === 'Head') this.kopf = o; return; } if (!o.isMesh) return;
       const a = o.material, m = new THREE.MeshStandardNodeMaterial({ map: a.map, normalMap: a.normalMap, roughness: 0.78, metalness: 0 }); if (a.map) a.map.anisotropy = 8;
@@ -20,7 +23,7 @@ class Figur {
   bewege(dt) {
     this.t += dt; const S = this.spur, g = S.geh ? klemme(this.geht, 0, 1) : 0, r = klemme(this.redet, 0, 1) * (1 - g);
     if (this.redet < 0.02) this.redeart = Math.floor(this.t / 3) % 2; // nächstes Mal die andere Geste
-    if (S.geh) { S.geh.setEffectiveWeight(g); S.geh.setEffectiveTimeScale(this.takt); } S.steh?.setEffectiveWeight((1 - g) * (1 - r));
+    if (S.geh) { S.geh.setEffectiveWeight(g); S.geh.setEffectiveTimeScale(this.tempo / GEHTEMPO); this.leib.position.y = -0.028 * g; } S.steh?.setEffectiveWeight((1 - g) * (1 - r));
     const reden = [S.rede1, S.rede2].filter(Boolean); reden.forEach((s, i) => s.setEffectiveWeight(i === this.redeart % reden.length ? r : 0));
     if (this.halt) this.kopf.quaternion.copy(this.halt); // eigene Kopfbewegung vom letzten Bild zurücknehmen
     this.mischer.update(dt);
