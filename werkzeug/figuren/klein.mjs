@@ -1,0 +1,2 @@
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { textureCompress } from '@gltf-transform/functions'; import sharp from 'sharp';
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS), d = await io.read(process.argv[2]); await d.transform(textureCompress({ encoder: sharp, targetFormat: 'jpeg', resize: [2048, 2048], quality: 92 })); await io.write(process.argv[3], d);
