@@ -8,7 +8,7 @@ export function alleSaetze(daten, weitere = [], figuren = daten.figuren) {
   const m = new Map(), dazu = (w, t) => { if (/\p{L}/u.test(t)) m.set(schluessel(w, t), [w, t]); };
   const geh = (x) => {
     if (Array.isArray(x)) { if (x[0] === 'sag' && x.length === 3) dazu(x[1], x[2]); else if (x.length === 2 && figuren[x[0]] && typeof x[1] === 'string') dazu(x[0], x[1]); else x.forEach(geh); }
-    else if (x && typeof x === 'object') { if (x.text && x.zeilen) dazu('bastian', gesagt(x.text)); Object.values(x).forEach(geh); }
+    else if (x && typeof x === 'object') { if (x.text && x.zeilen && !x.stumm) dazu('bastian', gesagt(x.text)); Object.values(x).forEach(geh); }
   };
   [daten.start, daten.dinge, daten.kombinationen, daten.gespraeche, daten.blaetter].forEach(geh);
   Object.values(daten.gegenstaende).forEach((g) => dazu('bastian', g.text)); weitere.forEach((t) => dazu('bastian', t)); return m;

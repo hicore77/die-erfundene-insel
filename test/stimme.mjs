@@ -18,3 +18,6 @@ pruefe(an.length === 1, 'Unsinn hat Geld gekostet'); status = 402; pruefe((await
 let n = 0; while (n < 20 && !(await werkzeug({ wer: 'bastian', text: 'Der Fels ist ein Wal.' })).isError) n++; const vorher = an.length;
 pruefe(n > 0 && n < 20 && (await werkzeug({ wer: 'enno', text: 'Noch einer.'.repeat(5) })).content[0].text === 'tagesgrenze' && an.length === vorher, 'Tagesgrenze hält nicht'); pruefe(+[...kv.values()][0] <= 400, 'zu viel gezählt');
 console.log('Stimmdienst: Zugang, Ton, Fehler und Tagesgrenze in Ordnung');
+
+// Jedes Wesen vom weißen Fleck hat eine Stimme und eine Tonlage
+{ const quelle = (await import('node:fs')).readFileSync(new URL('../dienst/stimme.js', import.meta.url), 'utf8'), { bausteine, lagen } = await import('../src/daten/fleck.js'); for (const k of Object.keys(bausteine.wesen)) { if (!new RegExp(`\\n  ${k}: \\{ id: '[0-9a-f]{32}'`).test(quelle) || !lagen[k]) throw new Error('Stimme fehlt: ' + k); } }

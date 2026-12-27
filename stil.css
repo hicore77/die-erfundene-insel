@@ -33,7 +33,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 @keyframes huepf { 25% { transform: scale(1.25) rotate(-8deg); } 55% { transform: scale(.94) rotate(5deg); } }
 #tasche { position: fixed; right: calc(14px + var(--r)); bottom: calc(102px + var(--u)); max-width: calc(100vw - 28px); padding: 14px; background: rgba(240, 226, 189, .96); color: var(--tinte); border: 1.5px solid var(--tinte); border-radius: 6px; box-shadow: 0 8px 26px rgba(0, 0, 0, .5); }
 #tasche .dinge { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
-#tasche .dinge button { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 104px; padding: 8px 4px 6px; background: #fbf1d2; font-size: 15px; line-height: 1.15; }
+#tasche .dinge button { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 104px; padding: 8px 4px 6px; background: #fbf1d2; font-size: 15px; line-height: 1.15; hyphens: auto; overflow-wrap: anywhere; }
 #tasche .dinge svg { width: 62px; height: 62px; }
 #tasche .dinge button.gewaehlt { background: var(--gold); box-shadow: 0 0 0 3px var(--rot); }
 #tasche .was { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-height: 44px; font: italic 18px/1.15 "IM Fell", serif; }

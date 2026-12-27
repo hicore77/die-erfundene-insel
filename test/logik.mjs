@@ -1,6 +1,8 @@
 // Prüft die Rätseldaten ohne Grafik: durchsucht alle erreichbaren Spielstände und sucht Sackgassen.
 import * as daten from '../src/daten/kapitel1.js';
 import { Spiel } from '../src/logik.js';
+import { vorrat } from '../src/daten/fleck.js';
+import { glaette } from '../src/umweg.js';
 import { spawn } from 'node:child_process';
 
 let wahlListe = [], ende = false, texte = new Set();
@@ -12,11 +14,13 @@ const buehne = {
   // Eigene Ausreden: zurück oder tippen, danach jeder Ausgang, eine Nachfrage, ein Ausfall und ein Abbruch
   ki: () => mitKi, tippe: async () => (await naechste(2) ? 'Test' : null),
   antworte: (a) => { const l = { abgebrochen: false, async hoere(sag) { const arten = [...Object.keys(a.ausgaenge), 'nachfrage', null, 'abbruch'], g = arten[await naechste(arten.length)]; if (g === 'abbruch') l.abgebrochen = true; if (!g || g === 'abbruch') return null; await sag('Test'); return { ausgang: g, zeilen: ['Test'], name: 'Testfels', blick: 'Test' }; } }; return l; },
+  // Weißer Fleck: statt der KI kommt einer der fertigen Umwege
+  entwerfe: () => ({ warte: async () => plan }), waechst: async () => {},
   karte: async (m) => { if (m === 'ansehen') return; if (spiel.blattFrei(m)) await spiel.blattFertig(m); else await spiel.blattGesperrt(m); }
 };
 const naechste = async (n) => { if (!wahlListe.length) throw new Mehr(n); return wahlListe.shift(); };
 class Mehr extends Error { constructor(n) { super('mehr'); this.n = n; } }
-const mitKi = process.argv[2] !== 'ohneki';
+let plan = glaette(vorrat[0]); const mitKi = process.argv[2] !== 'ohneki';
 const spiel = new Spiel(daten, buehne);
 const key = (z) => JSON.stringify([z.merker, [...z.dinge].sort(), [...z.gefragt].sort(), z.wo, z.fertig]);
 
@@ -63,11 +67,18 @@ console.log(`Strand, Logbuch „${zuletzt || 'leer'}“${mitKi ? '' : ', ohne KI
 if (mitKi && !s1.ziele.some((z) => z.eigen && z.merker.aushang)) { console.error('Eigene Ausrede führt nicht ins Dorf'); fehler++; }
 if (s1.sack || enden.size !== Object.keys(strand.verlaeufe).length) fehler++;
 if (s1.ziele.some((z) => !z.dinge.includes('karte'))) { console.error('Ohne Karte im Dorf angekommen'); fehler++; }
+if (mitKi !== s1.ziele.some((z) => z.wo === 'fleck')) { console.error('Weißer Fleck: falsch erreichbar'); fehler++; }
 
 // Dorf: nur Merker, die dort eine Rolle spielen, unterscheiden die Ankunft
 if (nur === 'leer') {
   const kennt = new Set([...Object.keys(dorf.anfangszustand)]); JSON.stringify([dorf.start, dorf.dinge, dorf.hilfe, dorf.gespraeche, dorf.blaetter], (k, v) => { if ((k === 'wenn' || k === 'sichtbarWenn' || k === 'frei') && v) Object.keys(v).forEach((x) => kennt.add(x)); return v; });
-  const an = new Map(); for (const z of s1.ziele) { const m = Object.fromEntries(Object.entries(z.merker).filter(([k]) => kennt.has(k))), n = { ...z, merker: m, gefragt: [] }; spiel.lade(n); const v = spiel.sichere(); an.set(key(v), v); }
+  const kurz = (ziele, k0) => { const an = new Map(); for (const z of ziele) { const m = Object.fromEntries(Object.entries(z.merker).filter(([k]) => k0.has(k))), n = { ...z, merker: m, gefragt: [] }; spiel.lade(n); const v = spiel.sichere(); an.set(key(v), v); } return an; };
+  // Weißer Fleck: jeder fertige Umweg führt von jeder Ankunft ins Dorf, mit und ohne gelöstes Rätsel
+  const ausFleck = []; for (const v of vorrat) {
+    plan = glaette(v); const an = [...kurz(s1.ziele.filter((z) => z.wo === 'fleck'), new Set([...kennt, ...Object.keys(daten.leererFleck.anfangszustand)])).values()].map((z) => ({ ...z, fleck: plan })), f = await suche(an, (z) => z.wo !== 'fleck', lb);
+    console.log(`Weißer Fleck „${v.name}“: ${an.length} Arten anzukommen, ${f.zahl} Spielstände, ${f.sack} Sackgassen`); if (!an.length || f.sack || !f.ziele.some((z) => z.merker.fleckOffen) || !f.ziele.some((z) => !z.merker.fleckOffen) || f.ziele.some((z) => z.wo !== 'dorf' || z.dinge.some((x) => x.startsWith('f-')))) { console.error('FEHLER im Umweg'); fehler++; } ausFleck.push(...f.ziele);
+  }
+  const an = kurz([...s1.ziele.filter((z) => z.wo === 'dorf'), ...ausFleck].map((z) => ({ ...z, fleck: undefined })), kennt);
   const s2 = await suche([...an.values()], (z) => z.fertig, lb), arten = new Set(s2.ziele.map((z) => z.merker.route + '/' + z.merker.tuer));
   console.log(`Dorf: ${an.size} Arten anzukommen, ${s2.zahl} Spielstände, ${s2.sack} Sackgassen, Ausgänge: ${[...arten].sort().join(', ')}`);
   if (s2.sack || arten.size !== 2 * Object.keys(dorf.verlaeufe).length) fehler++;

@@ -226,6 +226,7 @@ export const dinge = {
       { tue: [['setze', 'pfadGesehen', true], ['sag', 'bastian', 'Den Weg habe ich damals nur gestrichelt, weil ich mir nicht sicher war. Der Weg ist sich jetzt auch nicht sicher.']] }
     ],
     nutzen: [
+      { wenn: { pfadFrei: true, ki: true }, tue: [['gespraech', 'pfadwahl']] }, // unterwegs liegt ein weißer Fleck, siehe fleck.js
       { wenn: { pfadFrei: true }, tue: [['setze', 'route', 'umweg'], ['ort', 'dorf']] },
       { tue: [['setze', 'pfadGesehen', true], ['sag', 'bastian', 'Ein Stück Weg, ein Stück leeres Papier, ein Stück Weg. Wer da hineintritt, steht nirgends. Ich bin lieber irgendwo.']] }
     ],
