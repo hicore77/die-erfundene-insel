@@ -2,7 +2,7 @@
 // Hierher führen zwei Wege: route 'weg' endet auf dem Dorfplatz, route 'umweg' in Heddas Hinterhof.
 
 // Steht auf dem Vorhang, während der Ort aufgebaut wird
-export const anreise = { weg: 'Achthundertelf Schritte später …', umweg: 'Einige Wurzeln, zwei Spinnweben und einen Zaun später …', see: 'Hundert Schritte zurück ins Dorf …' };
+export const anreise = { weg: 'Achthundertelf Schritte später …', umweg: 'Einige Wurzeln, zwei Spinnweben und einen Zaun später …', see: 'Hundert Schritte zurück ins Dorf …', lager: 'Den Trampelpfad hinunter. Er war die ganze Zeit da …' };
 
 export const figuren = {
   hedda: { name: 'Hedda Fußnote', farbe: '#f2a7c0' }
@@ -21,6 +21,23 @@ const tausch = [
   ['sag', 'hedda', '„Durchgehend geöffnet“! Das ist ja noch schöner als die Suppe. Fußnote: Alles ist schöner als die Suppe.'],
   ['sag', 'bastian', 'Dafür nehme ich die Nachtruhe mit.'],
   ['sag', 'hedda', 'Bitte. Ich hatte sie nie.']
+];
+
+// Bügeleisen leihen und Post einwerfen, beides für Griets Lager
+const eisenLeihen = [
+  ['gib', 'eisen'], ['setze', 'eisenWeg', true], ['klang', 'nehmen'],
+  ['sag', 'hedda', 'Eine ganze Schlucht! Und ich ärgere mich über Kragen. Hier, nehmen Sie. Fußnote: Papier nur mit einem feuchten Tuch dazwischen. Ich hatte einmal ein Kochbuch.'],
+  ['sag', 'bastian', 'Hatte?'],
+  ['sag', 'hedda', 'Seitdem gibt es nur noch Suppe.']
+];
+const einwerfen = [
+  ['nimm', 'antrag'], ['kamera', 'briefkasten'], ['klang', 'stempel'],
+  ['sag', 'bastian', 'Antrag auf Abnahme, eingeworfen. „Leerung: bald.“ Na gut. Dann kann es ja nur noch Wochen …'],
+  ['klang', 'glocke'], ['setze', 'ennoDa', true],
+  ['kamera', 'hedda'],
+  ['sag', 'hedda', 'Haben Sie das gesehen? Der Strandvogt! Quer über den Platz, mit einem Brief im Mund und dem Maßband in der Hand. Fußnote: Er hat „Endlich!“ gerufen.'],
+  ['sag', 'bastian', 'So schnell war noch nie ein Amt.'],
+  ['kamera', null]
 ];
 
 export const kombinationen = {
@@ -69,6 +86,12 @@ export const dinge = {
       kohle: [{ tue: [['sag', 'hedda', 'Damit schreibe ich sonst die Speisekarte. Fußnote: Sie besteht aus einem Wort.']] }],
       treibholz: [{ tue: [['sag', 'hedda', 'Für den Herd, sehr aufmerksam. Fußnote: Trocken brennt es sauber, nass qualmt es wie mein Onkel.']] }],
       nassholz: [{ tue: [['sag', 'hedda', 'Nass? Das qualmt nur. Fußnote: Rauch kriecht in jede Ritze, das merken Sie noch in drei Wochen.']] }],
+      eisen: [{ tue: [['sag', 'hedda', 'Erst heiß machen, dann bügeln, dann zurückbringen. Fußnote: Die meisten hören nach dem zweiten Punkt auf.']] }],
+      heisseisen: [{ tue: [['sag', 'hedda', 'Damit bitte nicht auf die Leute zeigen. Fußnote: Mein Onkel ist seitdem sehr faltenfrei.']] }],
+      segeltuch: [{ tue: [['sag', 'hedda', 'Für die Leine? Die ist voll. Fußnote: Der Strumpf braucht Platz.']] }],
+      nasstuch: [{ tue: [['sag', 'hedda', 'Sie tropfen auf meine Veranda. Fußnote: Das ist das erste Mal, dass hier gewischt wird.']] }],
+      horizont: [{ tue: [['sag', 'hedda', 'Sehr schön. Fußnote: Hängen Sie ihn etwas höher, dann sieht das Dorf größer aus.']] }],
+      antrag: [{ tue: [['sag', 'hedda', 'Post gehört in den Briefkasten, dort drüben. Fußnote: In die Suppe geht auch, das dauert nur länger.']] }],
       seil: [{ tue: [['sag', 'hedda', 'Behalten Sie die ruhig. Fußnote: Zurückbringen dürfen Sie sie trotzdem.']] }]
     }
   },
@@ -159,6 +182,8 @@ export const dinge = {
         { wenn: { tuer: 'geheim', tuerOffen: false }, tue: [['sag', 'bastian', 'Brennt hell und sauber, kein bisschen Rauch. Ich ziehe es wieder heraus. Es ist zu trocken.']] },
         { tue: [['sag', 'hedda', 'Danke, es ist warm genug. Fußnote: Fragen Sie die Suppe.']] }
       ],
+      eisen: [{ tue: [['nimm', 'eisen'], ['gib', 'heisseisen'], ['klang', 'reiben'], ['sag', 'bastian', 'Schön heiß. Es hält die Wärme gut. Besser als ich.']] }],
+      heisseisen: [{ tue: [['sag', 'bastian', 'Noch heißer, und es bügelt sich durch die Tasche.']] }],
       karte: [{ tue: [['sag', 'bastian', 'Karte in den Herd? Dann hätten wir hier bald ein sehr warmes Dorf.']] }],
       zwieback: [{ tue: [['sag', 'bastian', 'Zweimal gebacken ist er schon, daher der Name. Beim dritten Mal wird er ein Dachziegel.']] }],
       brot: [{ tue: [['sag', 'bastian', 'Ein Radierer im Ofen gibt höchstens Radierbrötchen.']] }]
@@ -182,6 +207,11 @@ export const dinge = {
     mit: {
       treibholz: [{ tue: [['klang', 'wasser'], ['nimm', 'treibholz'], ['gib', 'nassholz'], ['sag', 'bastian', 'Vollgesogen bis zum letzten Astloch. Das brennt nicht mehr. Das qualmt höchstens.']] }],
       nassholz: [{ tue: [['sag', 'bastian', 'Noch nasser geht nicht. Dann wäre es Wasser mit Maserung.']] }],
+      segeltuch: [
+        { wenn: { knick: 'hosentasche' }, tue: [['klang', 'wasser'], ['nimm', 'segeltuch'], ['gib', 'nasstuch'], ['sag', 'bastian', 'Eingetaucht und ausgewrungen. Endlich hat die Tränke auch einmal etwas zu tun.']] },
+        { tue: [['sag', 'bastian', 'Auf nassem Tuch hält keine Kohle. Das bleibt trocken.']] }
+      ],
+      heisseisen: [{ tue: [['sag', 'bastian', 'Dann wäre es wieder kalt. Und die Tränke eine Suppe.']] }],
       karte: [{ tue: [['sag', 'bastian', 'Die Karte bleibt trocken. Sonst haben hier alle einen feuchten Keller.']] }],
       zwieback: [{ tue: [['klang', 'wasser'], ['nimm', 'zwieback'], ['gib', 'brot'], ['sag', 'bastian', 'Weich geworden. Eine Brotkugel. Vielleicht mögen Pferde so etwas.']] }],
       kohle: [{ tue: [['sag', 'bastian', 'Dann hätte ich Tinte. Und keinen Stift.']] }]
@@ -192,6 +222,7 @@ export const dinge = {
     name: 'Wegweiser zu Griets Lager', tat: 'Hingehen',
     ansehen: [{ tue: [['sag', 'bastian', '„Griets Lager, hundert Schritte. Ohne Seile zweihundert, wegen Rückweg.“']] }],
     nutzen: [
+      { wenn: { lagerDa: true }, tue: [['ort', 'lager', 'dorf']] },
       { wenn: { 'hat:seil': true }, tue: [['ort', 'see']] },
       { wenn: { tuer: '' }, tue: [['sag', 'bastian', 'Griet kenne ich nicht. Ich frage lieber erst jemanden, der sie kennt.']] },
       { tue: [['sag', 'bastian', 'Ohne Seile nimmt Griet mich nicht mit. Und die Seile liegen in einem Haus ohne Tür.']] }
@@ -247,8 +278,12 @@ export const dinge = {
   buegeltisch: {
     name: 'Bügeltisch', tat: 'Bügeln',
     ansehen: [{ tue: [['sag', 'bastian', 'Ein Bügeltisch auf der Veranda. Die Tischdecken hier sind glatter als das Meer.']] }],
-    nutzen: [{ tue: [['sag', 'hedda', 'Das Eisen bleibt hier. Fußnote: Es ist verliehen, an mich.']] }],
-    mit: { karte: [{ tue: [['sag', 'hedda', 'Den Knick bügele ich Ihnen gern heraus. Fußnote: heute nicht, heute ist Suppe.']] }] }
+    nutzen: [
+      { wenn: { eisenWeg: true }, tue: [['sag', 'hedda', 'Ohne Eisen ist das nur ein Tisch. Fußnote: So ruhig war es hier noch nie. Die Tischdecken entspannen sich.']] },
+      { wenn: { knick: 'hosentasche' }, tue: [['sag', 'hedda', 'Das Eisen bleibt hier. Fußnote: Es ist verliehen, an mich.'], ['sag', 'bastian', 'Ich müsste damit eine Schlucht ausbügeln.'], ...eisenLeihen] },
+      { tue: [['sag', 'hedda', 'Das Eisen bleibt hier. Fußnote: Es ist verliehen, an mich.']] }
+    ],
+    mit: { eisen: [{ wenn: { knick: 'hosentasche', knickFrei: false }, tue: [['sag', 'bastian', 'Das mache ich drüben im Lager, mit Blick auf die Schlucht. Beim Bügeln will ich sehen, was ich platt mache.']] }], heisseisen: [{ wenn: { knick: 'hosentasche', knickFrei: false }, tue: [['sag', 'bastian', 'Das mache ich drüben im Lager, mit Blick auf die Schlucht. Beim Bügeln will ich sehen, was ich platt mache.']] }], nasstuch: [{ wenn: { knick: 'hosentasche', knickFrei: false }, tue: [['sag', 'bastian', 'Das mache ich drüben im Lager, mit Blick auf die Schlucht. Beim Bügeln will ich sehen, was ich platt mache.']] }], karte: [{ wenn: { knick: 'hosentasche', knickFrei: false }, tue: [['sag', 'bastian', 'Das mache ich drüben im Lager, mit Blick auf die Schlucht. Beim Bügeln will ich sehen, was ich platt mache.']] }, { tue: [['sag', 'hedda', 'Den Knick bügele ich Ihnen gern heraus. Fußnote: heute nicht, heute ist Suppe.']] }] }
   },
 
   // ---- Reiner Spaß, hat mit keinem Rätsel zu tun ----
@@ -272,7 +307,8 @@ export const dinge = {
   briefkasten: {
     name: 'Briefkasten', tat: 'Öffnen',
     ansehen: [{ tue: [['sag', 'bastian', 'Leerung: „bald“. Das Dorf heißt nicht umsonst Vorläufig.']] }],
-    nutzen: [{ reihum: [
+    mit: { antrag: [{ tue: einwerfen }] },
+    nutzen: [{ wenn: { 'hat:antrag': true }, tue: einwerfen }, { reihum: [
       [['sag', 'bastian', 'Ein Brief vom Fels? Nein. Nur ein Prospekt für Flaschenpost. Die sind wirklich überall.']],
       [['sag', 'bastian', 'Jetzt ist ein Zettel darin: „Bitte nicht in fremde Briefkästen schauen.“ Das ging schnell.']]
     ] }]
@@ -282,6 +318,12 @@ export const dinge = {
 export const gespraeche = {
   hedda: {
     anfang: [
+      { wenn: { knickFrei: true }, zeilen: [['hedda', 'Man kann wieder zum Kreuz gehen, höre ich. Fußnote: Ich warte hier. Ich warte bei Schätzen immer hier.']] },
+      { wenn: { knick: 'bruecke', ennoDa: true }, zeilen: [['hedda', 'Seit der Strandvogt weg ist, misst hier keiner mehr nach. Fußnote: Die Suppenteller sind sofort kleiner geworden.']] },
+      { wenn: { knick: 'bruecke' }, zeilen: [['hedda', 'Sie haben eine Brücke bauen lassen! In einem Tag! Fußnote: Auf mein Dach warte ich seit elf Jahren.']] },
+      { wenn: { knick: 'faehre' }, zeilen: [['hedda', 'Eine Fähre ohne Wasser. Fußnote: Hier wundert sich keiner mehr. Wir haben auch ein Rathaus mit Federn.']] },
+      { wenn: { knick: 'hosentasche', eisenWeg: true }, zeilen: [['hedda', 'Und, ist die Insel schon glatt? Fußnote: Vergessen Sie die Ecken nicht. Die Ecken vergessen alle.']] },
+      { wenn: { knick: 'hosentasche' }, zeilen: [['hedda', 'In der Hosentasche! Fußnote: Die Insel ist also vom Sitzen so schief. Ich dachte immer, das wäre die Suppe.']] },
       { wenn: { seeFrei: true }, zeilen: [['hedda', 'Hören Sie das? Nichts. Fußnote: Ich habe vor Schreck die Suppe umgerührt.']] },
       { wenn: { see: 'heilwasser', getauscht: true }, zeilen: [['hedda', 'Durchgehend geöffnet! Fußnote: Ich müsste jetzt nur noch jemanden finden, der durchgehend isst.']] },
       { wenn: { see: 'heilwasser' }, zeilen: [['hedda', 'Drei Leute im Bademantel haben gefragt, ob die Suppe ärztlich angeordnet ist. Fußnote: Seit heute ja.']] },
@@ -350,6 +392,16 @@ export const gespraeche = {
         ['bastian', 'Wunderbar. Ich möchte damit radieren.'],
         ['hedda', 'Das ist das Netteste, was je jemand damit vorhatte.']
       ], tue: [['gib', 'knoedel'], ['klang', 'nehmen']] },
+      { text: 'Dürfte ich mir Ihr Bügeleisen leihen?', wenn: { knick: 'hosentasche', eisenWeg: false }, zeilen: [
+        ['hedda', 'Das Eisen bleibt hier. Fußnote: Es ist verliehen, an mich.'],
+        ['bastian', 'Ich müsste damit eine Schlucht ausbügeln.']
+      ], tue: eisenLeihen },
+      { text: 'Wer nimmt auf dieser Insel Brücken ab?', wenn: { knick: 'bruecke', ennoDa: false }, zeilen: [
+        ['hedda', 'Der Strandvogt nimmt alles ab. Fußnote: Mir zum Beispiel die Laune. Man muss ihm nur schreiben, er wartet seit Jahren auf Post.']
+      ] },
+      { text: 'Was hilft gegen Seekrankheit?', wenn: { knick: 'faehre', knickFrei: false }, zeilen: [
+        ['hedda', 'Meine Suppe. Fußnote: Danach weiß man, dass es noch schlimmer geht. Die Seeleute nehmen etwas Trockenes und schauen dabei auf den Horizont.']
+      ] },
       { text: 'Ich schaue mich noch um.', schluss: true, zeilen: [['hedda', 'Gern. Fußnote: Nur schauen kostet nichts, die Suppe auch nicht. Das sollte Ihnen zu denken geben.']] }
     ]
   },
@@ -418,6 +470,15 @@ export const blaetter = {
 
 // Freiwillige Hilfe in Stufen
 export const hilfe = [
+  { wenn: { knickFrei: true }, stufen: ['Der Weg zum Kreuz ist frei. Folge dem Wegweiser zu Griets Lager.'] },
+  { wenn: { knick: 'bruecke', 'hat:antrag': true }, stufen: ['Du hast einen Antrag, und der muss in die Post.', 'Benutze den Antrag mit dem Briefkasten am Dorfplatz.'] },
+  { wenn: { knick: 'bruecke', ennoDa: true }, stufen: ['Der Strandvogt ist zur Brücke gerannt. Folge dem Wegweiser zu Griets Lager.'] },
+  { wenn: { knick: 'bruecke' }, stufen: ['Für die Brücke brauchst du einen Antrag. Den hat Bodo in Griets Lager.'] },
+  { wenn: { knick: 'faehre' }, stufen: ['Der Fährmann braucht etwas Trockenes und einen Horizont. Beides findest du in Griets Lager.'] },
+  { wenn: { knick: 'hosentasche', eisenWeg: false }, stufen: ['Ein Knick im Papier geht nur auf eine Art wieder heraus.', 'Rede mit Hedda und bitte sie um ihr Bügeleisen.'] },
+  { wenn: { knick: 'hosentasche', 'hat:eisen': true }, stufen: ['Das Eisen ist noch kalt. Leg es in den Herd oder in Griets Lagerfeuer.'] },
+  { wenn: { knick: 'hosentasche' }, stufen: ['Mit dem heißen Eisen geht es zurück zu Griets Kartentisch. Ein feuchtes Tuch gehört auch dazu.'] },
+  { wenn: { lagerDa: true }, stufen: ['Griet wartet in ihrem Lager. Folge dem Wegweiser.'] },
   { wenn: { see: 'heilwasser', seeFrei: false, 'hat:nachtruhe': true }, stufen: ['Du hast das Schild „Nachtruhe“. Ein Schild gilt erst, wenn es hängt.', 'Geh zurück zum See und hänge es an den leeren Pfosten.'] },
   { wenn: { see: 'heilwasser', seeFrei: false, 'hat:oeffnung': true }, stufen: [
     'Die Kurgäste befolgen jedes gedruckte Schild. Hängt hier im Dorf ein passenderes?',

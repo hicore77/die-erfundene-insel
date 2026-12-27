@@ -45,6 +45,8 @@ export const klang = {
     else if (n === 'nehmen') { ton(420, 640, 0.09, 0.14, 'triangle'); ton(640, 960, 0.12, 0.12, 'triangle', 0.08); }
     else if (n === 'wasser') { rauschen(0.5, 0.6, 700); ton(300, 900, 0.16, 0.14); ton(240, 760, 0.2, 0.1, 'sine', 0.15); }
     else if (n === 'puff') { rauschen(1, 0.55, 190); rauschen(0.7, 0.12, 900); ton(95, 48, 0.3, 0.22); }
+    else if (n === 'moewe') spiele('moewe', 0.5, false, 1.25);
+    else if (n === 'zischen') { rauschen(0.35, 0.2, 5200); rauschen(0.2, 0.1, 3000); }
     else if (n === 'summen') [196, 247, 294, 247, 220, 196].forEach((f, i) => { ton(f, f * 0.99, 0.62, 0.13, 'triangle', i * 0.42); ton(f / 2, f / 2, 0.6, 0.12, 'sine', i * 0.42); });
     else if (n === 'schnarchen') { ton(74, 112, 0.9, 0.2, 'sawtooth'); rauschen(1, 0.3, 230); ton(420, 260, 0.7, 0.06, 'sine', 1.05); }
     else if (n === 'hick') { ton(210, 640, 0.11, 0.26); ton(520, 190, 0.09, 0.14, 'triangle', 0.1); }

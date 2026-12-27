@@ -51,13 +51,14 @@ export class Spiel {
     }
   }
 
-  // Ennos Logbuch: Der Strand zählt, sobald man ihn verlässt, Dorf und See am Ende
+  // Ennos Logbuch: Der Strand zählt, sobald man ihn verlässt, Dorf, See und Lager am Ende
   notiere(k) { const l = this.logbuch; if (!l.gesehen.includes(k)) l.gesehen.push(k); }
   verbuche() { const l = this.logbuch, a = this.z.merker.route === 'umweg' ? 'umweg' : this.z.merker.antwort; this.notiere(a); l.zuletzt = a; l.partien++; }
-  schliesseAb() { for (const k of ['tuer', 'see']) if (this.z.merker[k]) this.notiere(this.z.merker[k]); this.z.fertig = true; this.b.geaendert(); }
+  schliesseAb() { for (const k of ['tuer', 'see', 'knick']) if (this.z.merker[k]) this.notiere(this.z.merker[k]); this.z.fertig = true; this.b.geaendert(); }
 
-  // Anfang eines Ortes, nur beim ersten Betreten
-  async vorspann() { const z = this.z; if (z.besucht.includes(z.wo)) return; z.besucht.push(z.wo); const r = this.erste(this.ort.start); if (r) await this.tue(r.tue); this.b.geaendert(); }
+  // Anfang eines Ortes beim ersten Betreten. Später gelten die Regeln unter „wieder“, etwa wenn inzwischen jemand eingetroffen ist
+  get empfang() { return this.erste(this.z.besucht.includes(this.z.wo) ? this.ort.wieder : this.ort.start); }
+  async vorspann() { const z = this.z, r = this.empfang; if (!z.besucht.includes(z.wo)) z.besucht.push(z.wo); else if (!r) return; if (r) await this.tue(r.tue); this.b.geaendert(); }
 
   // was: 'ansehen', 'nutzen' oder der Name eines Gegenstands
   async aktion(id, was) {
