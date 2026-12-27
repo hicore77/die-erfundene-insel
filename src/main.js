@@ -24,7 +24,7 @@ let laedt = true; // solange ein Ort aufgebaut wird, stehen Bild und Kamera stil
 const bauten = { strand: baueStrand, dorf: baueDorf, see: baueSee, fleck: baueFleck };
 
 const $ = (id) => document.getElementById(id), an = (e, x = true) => { e.hidden = !x; };
-const VERSION = '0.10.0', frage = new URLSearchParams(location.search), test = frage.has('test');
+const VERSION = '0.10.1', frage = new URLSearchParams(location.search), test = frage.has('test');
 const beruehrung = matchMedia('(pointer: coarse)').matches, klein = Math.min(screen.width, screen.height) < 600;
 const option = { grafik: beruehrung && klein ? 'niedrig' : navigator.gpu ? 'hoch' : 'mittel', ton: true, stimmen: 'laut', ...(speicher.lies('optionen') || {}) };
 if (['niedrig', 'mittel', 'hoch'].includes(frage.get('grafik'))) option.grafik = frage.get('grafik');

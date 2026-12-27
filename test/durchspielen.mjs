@@ -223,7 +223,7 @@ async function spiele(name, teil) {
     await amSee('tasse'); await neu(); await druecke(p.locator('#titelknoepfe button', { hasText: 'Weiterspielen' })); await amOrt('see'); pruefe((await merker()).seeFrei && (await merker()).see === 'tasse', 'Spielstand am See nach Neuladen falsch'); await druecke('#k-hilfe'); await imBild('#notiz'); await druecke(p.locator('#notiz button', { hasText: 'Danke' })); await zumEnde('tasse');
     await neu(); await probe(); await amSee('tee'); await neu(); await probe(); await amSee('heilwasser'); await zumEnde('heilwasser');
   }
-  if (teil !== 7) pruefe(await p.evaluate(() => __spiel.stimmen) > (teil === 6 ? 2 : 5) /* der Zähler beginnt beim Neuladen von vorn */, 'Figuren sprechen nicht: ' + await p.evaluate(() => __spiel.stimmen));
+  pruefe(await p.evaluate(() => __spiel.stimmen) > (teil === 6 ? 2 : 5) /* der Zähler beginnt beim Neuladen von vorn */, 'Figuren sprechen nicht: ' + await p.evaluate(() => __spiel.stimmen));
   pruefe(!fehler.length, 'Browserfehler: ' + fehler.join(' | ')); await k.close(); return name;
 }
 
