@@ -1,13 +1,15 @@
 // Spielt alle vier Wege vom Strand ins Dorf und dort alle drei Erklärungen für das Haus ohne Tür im echten Browser mit Klicks (PC) und Berührungen (iPad, Handy) von Anfang bis Ende durch.
-// Die Bildschleife steht still, der Test stellt die Spieluhr. Aufruf: node test/durchspielen.mjs [pc|ipad|handy|handyquer] [1|2|3|4|5] [--bilder]
+// Die Bildschleife steht still, der Test stellt die Spieluhr. Aufruf: node test/durchspielen.mjs [pc|ipad|handy|handyquer] [1|2|3|4|5|6] [--bilder]
 // Durchgang 5 spielt eigene Ausreden mit einer nachgestellten KI durch, samt Nachfrage, Ausfall und Abbruch.
+// Durchgang 6 lässt den weißen Fleck erfinden: mit Nachbessern, Neuladen, Hilfe bis zum Ziel, danach Ausfall, Abbruch und Umkehren.
 // Die Durchgänge laufen unabhängig voneinander; bis zu vier gleichzeitig
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import { starte } from '../werkzeug/server.mjs';
+import { vorrat } from '../src/daten/fleck.js';
 
 const geraete = { pc: { w: 1280, h: 800, g: 'mittel' }, ipad: { w: 820, h: 1180, touch: true, g: 'mittel' }, handy: { w: 390, h: 844, touch: true, g: 'niedrig' }, handyquer: { w: 844, h: 390, touch: true, g: 'niedrig' } };
-const wunsch = process.argv.slice(2).filter((a) => geraete[a]), teile = process.argv.slice(2).filter((a) => /^[1-5]$/.test(a)).map(Number), bilder = process.argv.includes('--bilder');
+const wunsch = process.argv.slice(2).filter((a) => geraete[a]), teile = process.argv.slice(2).filter((a) => /^[1-6]$/.test(a)).map(Number), bilder = process.argv.includes('--bilder');
 const programm = [process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => p && fs.existsSync(p));
 const server = await starte(0), adresse = `http://localhost:${server.address().port}/?test&webgl`;
 const browser = await chromium.launch({ executablePath: programm, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -67,13 +69,13 @@ async function spiele(name, teil) {
     pruefe((await merker()).tuerOffen, 'Tür fehlt: ' + tuer); await uhr(2.5); await bild('tuer-' + tuer); await mach('vorrat', 1); pruefe((await dinge()).includes('seil'), 'Seile fehlen'); await mach('griet', 1); await uhr(1); await bild('ende-' + tuer); pruefe(await sichtbar('#ende'), 'kein Ende'); await imBild('#ende .papier'); pruefe((await p.evaluate(() => __spiel.logbuch.gesehen)).includes(tuer), 'Logbuch kennt die Tür nicht');
   }
   // Ein neues Spiel beginnt wieder am Strand
-  const vonVorn = async () => { await druecke(await sichtbar('#ende') ? '#ende button' : '#titelknoepfe button'); await p.waitForFunction(() => { __spiel.schritt(0.05); return __spiel.welt?.name === 'strand' && !__spiel.laedt && document.getElementById('vorhang').hidden; }, null, { timeout: 90000, polling: 60 }); await bisRuhe(); };
+  const vonVorn = async () => { await druecke(await sichtbar('#ende') ? '#ende button' : p.locator('#titelknoepfe button', { hasText: 'Neues Spiel' })); await p.waitForFunction(() => { __spiel.schritt(0.05); return __spiel.welt?.name === 'strand' && !__spiel.laedt && document.getElementById('vorhang').hidden; }, null, { timeout: 90000, polling: 60 }); await bisRuhe(); };
   const ziehe = async (punkte, n = 2) => { const r = await p.locator('#kartenbild').boundingBox(), q = r.width / 1200; await p.mouse.move(r.x + punkte[0][0] * q, r.y + punkte[0][1] * q); await p.mouse.down(); for (const [x, y] of punkte) await p.mouse.move(r.x + x * q, r.y + y * q, { steps: n }); };
   const zeichneTuer = async () => { await uhr(0.3); pruefe(await sichtbar('#kartenblick'), 'Karte öffnet nicht'); const l = await p.evaluate(() => __spiel.pfadPunkte()); await ziehe(l.slice(0, 22)); await bild('karte-tuer'); await p.mouse.up(); await ziehe(l.slice(20)); await p.mouse.up(); await uhr(1); await bisRuhe(); };
 
   // Durchgang 2 bis 4 beginnen mit dem Logbuch, das die Durchgänge davor hinterlassen hätten
-  await p.addInitScript((l) => { if (l.length && !localStorage.getItem('insel-logbuch')) localStorage.setItem('insel-logbuch', JSON.stringify({ gesehen: l, partien: l.length, zuletzt: l.at(-1) })); }, teil === 5 ? [] : ['denkmal', 'koffer', 'klecks'].slice(0, teil - 1));
-  if (teil === 5) await p.addInitScript(() => { // antwortet wie im echten Spiel-Link: wachsender Text, Fehler als Objekt, Abbruch über das Signal
+  await p.addInitScript((l) => { if (l.length && !localStorage.getItem('insel-logbuch')) localStorage.setItem('insel-logbuch', JSON.stringify({ gesehen: l, partien: l.length, zuletzt: l.at(-1) })); }, teil >= 5 ? [] : ['denkmal', 'koffer', 'klecks'].slice(0, teil - 1));
+  if (teil >= 5) await p.addInitScript(() => { // antwortet wie im echten Spiel-Link: wachsender Text, Fehler als Objekt, Abbruch über das Signal
     window.__anfragen = []; window.__antworten = []; window.__gesprochen = []; window.__stummGrund = null; const mcp = { callTool: async (dienst, w, e) => { window.__gesprochen.push([dienst, w, e.wer, e.text]); await new Promise((ok) => setTimeout(ok, 60)); if (window.__stummGrund) throw window.__stummGrund; return { payload: { ton: window.__ton } }; } };
     window.claude = { use: async (n) => (n === 'mcp' ? mcp : n !== 'sample' ? null : (nachrichten, o) => new Promise((ok, nein) => {
       window.__anfragen.push(nachrichten); const t = window.__antworten.shift(); o.signal.addEventListener('abort', () => nein({ code: 'cancelled' }));
@@ -82,7 +84,7 @@ async function spiele(name, teil) {
   });
   await p.goto(`${adresse}&grafik=${g.g}`); await p.waitForFunction(() => window.__spiel, null, { timeout: 90000 }); 
   if (teil === 1) { await bild('titel');
-  await druecke('#titelknoepfe button'); await uhr(1); await p.waitForFunction(() => __spiel.pegel > 0.02, null, { timeout: 20000 }).catch(() => pruefe(false, 'keine Stimme zu hören')); await bisRuhe(); await uhr(2); await bild('strand');
+  await druecke(p.locator('#titelknoepfe button', { hasText: 'Neues Spiel' })); await uhr(1); await p.waitForFunction(() => __spiel.pegel > 0.02, null, { timeout: 20000 }).catch(() => pruefe(false, 'keine Stimme zu hören')); await bisRuhe(); await uhr(2); await bild('strand');
   await druecke('#k-zeigen'); await uhr(0.2); await bild('zeigen'); pruefe(await p.locator('#marken i').count() >= 4, 'Zeigen zeigt zu wenig');
   await druecke('#k-hilfe'); await druecke(p.locator('#notiz button', { hasText: 'Deutlicher' })); await imBild('#notiz'); await bild('hilfe'); await druecke(p.locator('#notiz button', { hasText: 'Danke' }));
 
@@ -167,10 +169,33 @@ async function spiele(name, teil) {
     const n = await anfragen(); await druecke('#wahl button.frei'); await behaupte('Den hat die Flut gebracht.'); await bis('#warten'); await imBild('#warten'); await bild('eigene-warten'); pruefe(await anfragen() === n + 1, 'Anfrage fehlt'); await druecke('#warten button'); await bis('#wahl', 0);
     await antworten({ code: 'not_granted' }); await druecke('#wahl button.frei'); await behaupte('Er war schon immer da.'); await bis('#wahl'); pruefe(await p.locator('#wahl button.frei').count() === 0, 'Eigene Ausrede wird ohne Erlaubnis noch angeboten'); await druecke(p.locator('#wahl button', { hasText: 'gekleckst' })); await bisRuhe(); pruefe((await merker()).antwort === 'klecks' && !(await merker()).aushang, 'Fertige Antwort geht nach Ausfall nicht');
   }
-  pruefe(await p.evaluate(() => __spiel.stimmen) > 5, 'Figuren sprechen nicht: ' + await p.evaluate(() => __spiel.stimmen));
+  // 6. Weißer Fleck: Die nachgestellte KI liefert erst einen kaputten, dann einen brauchbaren Bauplan
+  if (teil === 6) { const ton = fs.readFileSync('material/stimmen/' + fs.readdirSync('material/stimmen').find((f) => f.startsWith('enno-'))).toString('base64'), gibTon = () => p.evaluate(async (t) => { window.__ton = t; (await import('/src/daten/fleck.js')).umweg.stimmen = true; }, ton); await gibTon();
+    const antworten = (...l) => p.evaluate((x) => { window.__antworten.push(...x); }, l), ohneAbsage = async (s, max = 240) => { for (let i = 0; i < max; i++) { await uhr(0.25); if (await sichtbar(s)) return; if (await sichtbar('#rede')) await druecke('#rede'); } pruefe(false, s + ' erscheint nicht'); };
+    const fleckDa = () => p.waitForFunction(() => { for (let i = 0; i < 4; i++) __spiel.schritt(0.05); return __spiel.welt?.name === 'fleck' && !__spiel.laedt && document.getElementById('vorhang').hidden; }, null, { timeout: 90000, polling: 60 });
+    const name = (d) => p.evaluate((x) => __spiel.zustand.fleck[x]?.name, d), hin = async (text) => { await ohneAbsage('#wahl'); await imBild('#wahl'); await bild('fleck-wahl'); await druecke('#wahl button.frei'); await ohneAbsage('#eingabe'); await imBild('#eingabe'); pruefe(!(await p.locator('#eingabe button[type=submit]').isDisabled()), 'Leeres Feld lässt sich nicht absenden'); if (text) await p.fill('#ausrede', text); await druecke('#eingabe button[type=submit]'); };
+    // Wer der Hilfe bis zur letzten Stufe folgt, löst das Rätsel; alles mit echten Klicks
+    const loeseMitHilfe = async () => { for (let i = 0; i < 8 && !(await merker()).fleckOffen; i++) { await druecke('#k-hilfe'); while (await p.locator('#notiz button', { hasText: 'Deutlicher' }).count()) await druecke(p.locator('#notiz button', { hasText: 'Deutlicher' })); await imBild('#notiz'); const t = await p.locator('#notiz li').last().textContent(), n = [...t.matchAll(/„([^“]+)“/g)].map((m) => m[1]); await druecke(p.locator('#notiz button', { hasText: 'Danke' }));
+      const plan = await p.evaluate(() => __spiel.zustand.fleck), ding = (x) => (x === plan.wesen.name ? 'wesen' : x === plan.hindernis.name ? 'hindernis' : plan.dinge.find((d) => d.name === x)?.id), sache = (x) => 'f-' + plan.sachen.find((d) => d.name === x)?.id; if (t.startsWith('Geh')) await mach(ding(n[0]), 1); else if (t.startsWith('Nimm')) await mach(ding(n[1]), sache(n[0])); else { await nimmAusTasche(sache(n[0])); await bild('fleck-tasche'); await nimmAusTasche(sache(n[1])); await bisRuhe(); } if (i === 1) await bild('fleck-mitte'); } pruefe((await merker()).fleckOffen, 'Hilfe führt nicht ans Ziel'); };
+    const weiter = async (id, antwort) => { const o = await finde(id); await tippe(o.x, o.y); await druecke(p.locator('#blase button').nth(1)); if (antwort) { await ohneAbsage('#wahl'); await druecke(p.locator('#wahl button', { hasText: antwort })); } await ohneAbsage('#vorhang'); await p.waitForFunction(() => { for (let i = 0; i < 4; i++) __spiel.schritt(0.05); return __spiel.welt?.name === 'dorf' && !__spiel.laedt && document.getElementById('vorhang').hidden; }, null, { timeout: 90000, polling: 60 }); await bisRuhe(); pruefe(!(await dinge()).includes('f-') && (await merker()).route === 'umweg', 'falsch im Dorf angekommen'); };
+    const abkuerzung = async () => { const k = p.locator('#titelknoepfe button', { hasText: 'Weißen Fleck' }); await k.waitFor({ timeout: 20000 }); const alt = await p.evaluate(() => document.querySelectorAll('#titelknoepfe button').length); await druecke(k); await uhr(0.2); const ja = p.locator('#titelknoepfe button', { hasText: 'Trotzdem' }); if (alt > 1 && await ja.count() && await ja.isVisible()) await druecke(ja); };
+    const gut = JSON.stringify(vorrat[1]).replace('Bahnhof ohne Gleise', 'Möwenbahnhof'), kaputt = gut.replace('"gibt":"nass"', '"gibt":"dampflok"');
+    await antworten(kaputt, 'Hier ist er:\n' + gut); await abkuerzung(); await hin('Ein Bahnhof für Möwen'); await fleckDa(); await ohneAbsage('#wahl, #kartenblick, #k-tasche:not([hidden])').catch(() => {}); await bisRuhe(); pruefe(await p.evaluate(() => __spiel.zustand.fleck?.name) === 'Möwenbahnhof', 'Umweg wurde nicht erfunden');
+    { const a = await p.evaluate(() => window.__anfragen); pruefe(a.length === 2 && a[0][0].content.includes('Ein Bahnhof für Möwen') && a[1].length === 3 && a[1][2].content.includes('nirgends'), 'Nachbessern fehlt'); } await uhr(2); await bild('fleck-da');
+    let nah = 0; await mach('wesen', 1, ['Wo bekomme ich', 'Fährt hier', 'Ich sehe mich'], async () => { if (++nah === 3) { await uhr(1.5); await bild('fleck-wesen'); } }); await mach('hindernis', 1); await mach('schrank', 0); await mach('hindernis', 'karte'); pruefe(!(await merker()).fleckOffen, 'Tor ging von selbst auf');
+    { const l = await p.evaluate(() => window.__gesprochen); pruefe(l.some((x) => x[2] === 'huhn') && l.some((x) => x[2] === 'bastian') && !l.some((x) => x[2] === 'wesen'), 'Live-Stimmen falsch: ' + JSON.stringify(l.map((x) => x[2]))); }
+    await mach('schrank', 1); await p.reload(); await p.waitForFunction(() => window.__spiel, null, { timeout: 90000 }); await gibTon(); await druecke(p.locator('#titelknoepfe button', { hasText: 'Weiterspielen' })); await uhr(1); pruefe(await name('wesen') === 'Frau Vorsteherin' && (await dinge()).includes('f-blanko') && await p.evaluate(() => __spiel.welt.name) === 'fleck', 'Umweg nach Neuladen weg'); await bild('fleck-neugeladen');
+    await loeseMitHilfe(); await uhr(1); await bild('fleck-offen'); await weiter('ausgang');
+    await mach('hedda', 1, ['Ich suche ein Schiff', 'vergessen']); await nimmAusTasche('kohle'); await nimmAusTasche('karte'); await zeichneTuer(); await zuGriet('vergessen'); pruefe((await p.textContent('#ende')).includes('Möwenbahnhof'), 'Umweg fehlt auf dem Schlussblatt');
+    // Ausfall der KI: ein fertiger Umweg springt ein, und man kann ihn auch einfach verlassen
+    await p.reload(); await p.waitForFunction(() => window.__spiel, null, { timeout: 90000 }); await gibTon(); await antworten({ code: 'rate_limited' }); await abkuerzung(); await hin(''); await fleckDa(); await bisRuhe(); pruefe(await p.evaluate(() => __spiel.zustand.fleck?.ausVorrat) && (await p.textContent('#meldung')).includes('rate_limited'), 'Ersatz fehlt'); pruefe((await p.evaluate(() => window.__anfragen[0][0].content)).includes('noch einmal: Möwenbahnhof'), 'Früherer Umweg fehlt im Auftrag'); await weiter('rueckweg', 'Ausradieren');
+    // Abbruch beim Warten: der nächste fertige Umweg, diesmal bis zum Ziel
+    await p.reload(); await p.waitForFunction(() => window.__spiel, null, { timeout: 90000 }); await gibTon(); await abkuerzung(); await hin('Ein Museum für Löcher'); await fleckDa(); await ohneAbsage('#warten'); await imBild('#warten'); await bild('fleck-warten'); await druecke('#warten button'); await bisRuhe(); pruefe(await p.evaluate(() => __spiel.zustand.fleck?.ausVorrat), 'Abbruch liefert keinen Umweg'); await loeseMitHilfe(); await weiter('ausgang');
+  }
+  pruefe(await p.evaluate(() => __spiel.stimmen) > (teil === 6 ? 2 : 5) /* der Zähler beginnt beim Neuladen von vorn */, 'Figuren sprechen nicht: ' + await p.evaluate(() => __spiel.stimmen));
   pruefe(!fehler.length, 'Browserfehler: ' + fehler.join(' | ')); await k.close(); return name;
 }
 
-let schlecht = 0; const liste = (teile.length ? teile : [1, 2, 3, 4, 5]).flatMap((t) => (wunsch.length ? wunsch : Object.keys(geraete)).map((n) => [n, t]));
-await Promise.all([1, 2, 3, 4].map(async () => { while (liste.length) { const [n, teil] = liste.shift(), t = Date.now(); try { await spiele(n, teil); console.log(`${n} ${teil}: ${['Naturdenkmal und Geheimeingang', 'Reisefertig und Lieferung', 'Gekleckst und Vergessen', 'Umweg und Vergessen', 'Eigene Ausreden'][teil - 1]} bis zum Ende gespielt (${Math.round((Date.now() - t) / 1000)} s)`); } catch (e) { schlecht++; console.error('FEHLER', e.message.slice(0, 700)); } } }));
+let schlecht = 0; const liste = (teile.length ? teile : [1, 2, 3, 4, 5, 6]).flatMap((t) => (wunsch.length ? wunsch : Object.keys(geraete)).map((n) => [n, t]));
+await Promise.all([1, 2, 3, 4].map(async () => { while (liste.length) { const [n, teil] = liste.shift(), t = Date.now(); try { await spiele(n, teil); console.log(`${n} ${teil}: ${['Naturdenkmal und Geheimeingang', 'Reisefertig und Lieferung', 'Gekleckst und Vergessen', 'Umweg und Vergessen', 'Eigene Ausreden', 'Weißer Fleck'][teil - 1]} bis zum Ende gespielt (${Math.round((Date.now() - t) / 1000)} s)`); } catch (e) { schlecht++; console.error('FEHLER', e.message.slice(0, 700)); } } }));
 await browser.close(); server.close(); process.exit(schlecht ? 1 : 0);

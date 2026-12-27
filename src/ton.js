@@ -28,11 +28,11 @@ export const klang = {
   async vorrat(liste) { const l = [...liste]; await Promise.all([1, 2, 3].map(async () => { for (let k; (k = l.shift());) await hole(k).catch(() => {}); })); },
   stimmlaut(x) { laut = x; if (stimmweg) stimmweg.gain.value = x; },
   // Spielt eine Aufnahme (Schlüssel) oder einen Live-Satz (Versprechen auf die Datei). „los“ meldet, wann sie wirklich beginnt (true) oder dass sie ausfällt (false)
-  sprich(k) {
+  sprich(k, lage = 1) { // lage: höher oder tiefer als aufgenommen, 1 = unverändert
     jetzt?.stopp(); const live = typeof k !== 'string', s = { aus: false, quelle: null, dauer: 0, stopp() { s.aus = true; if (jetzt === s) { jetzt = null; meer?.gain.setTargetAtTime(0.3, ac.currentTime, 0.4); } try { s.quelle?.stop(); } catch { /* schon zu Ende */ } } };
     s.los = (async () => {
       if (!ac || ac.state !== 'running') return false;
-      try { const b = await ac.decodeAudioData((await (live ? k : hole(k))).slice(0)); if (s.aus) return false; const q = s.quelle = ac.createBufferSource(), [ab, bis, g] = live ? zuschnitt(b) : [0, b.duration, 1], v = ac.createGain(); q.buffer = b; v.gain.value = g; s.dauer = bis - ab; q.connect(v); v.connect(messer); v.connect(stimmweg); q.onended = () => s.stopp(); q.start(0, ab, s.dauer); meer?.gain.setTargetAtTime(0.17, ac.currentTime, 0.15); return true; } catch (e) { console.warn('Stimme fehlt:', live ? 'live' : k, e?.message || e?.code); return false; }
+      try { const b = await ac.decodeAudioData((await (live ? k : hole(k))).slice(0)); if (s.aus) return false; const q = s.quelle = ac.createBufferSource(), [ab, bis, g] = live ? zuschnitt(b) : [0, b.duration, 1], v = ac.createGain(); q.buffer = b; q.playbackRate.value = lage; v.gain.value = g; s.dauer = (bis - ab) / lage; q.connect(v); v.connect(messer); v.connect(stimmweg); q.onended = () => s.stopp(); q.start(0, ab, bis - ab); meer?.gain.setTargetAtTime(0.17, ac.currentTime, 0.15); return true; } catch (e) { console.warn('Stimme fehlt:', live ? 'live' : k, e?.message || e?.code); return false; }
     })(); jetzt = s; return s;
   },
   // Lautstärke der laufenden Stimme für den Mund, 0 bis etwa 1, sonst null

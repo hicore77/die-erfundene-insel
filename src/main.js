@@ -8,18 +8,22 @@ import { schluessel } from './daten/sprechtext.js';
 import { klang } from './ton.js';
 import { ki as live } from './ki.js';
 import { Leser } from './ausrede.js';
+import { entwirf, namen } from './umweg.js';
+import { lagen } from './daten/fleck.js';
+import { sachbilder } from './sachbilder.js';
 import { stimme } from './stimme.js';
 import * as karte from './karte.js';
 import { baueStrand } from './welt/strand.js';
 import { baueDorf } from './welt/dorf.js';
+import { baueFleck } from './welt/fleck.js';
 import { Bild } from './bild.js';
 import { findeWeg, belegung } from './welt/wege.js';
 
 let laedt = true; // solange ein Ort aufgebaut wird, stehen Bild und Kamera still
-const bauten = { strand: baueStrand, dorf: baueDorf };
+const bauten = { strand: baueStrand, dorf: baueDorf, fleck: baueFleck };
 
 const $ = (id) => document.getElementById(id), an = (e, x = true) => { e.hidden = !x; };
-const VERSION = '0.8.1', frage = new URLSearchParams(location.search), test = frage.has('test');
+const VERSION = '0.9.0', frage = new URLSearchParams(location.search), test = frage.has('test');
 const beruehrung = matchMedia('(pointer: coarse)').matches, klein = Math.min(screen.width, screen.height) < 600;
 const option = { grafik: beruehrung && klein ? 'niedrig' : navigator.gpu ? 'hoch' : 'mittel', ton: true, stimmen: 'laut', ...(speicher.lies('optionen') || {}) };
 if (['niedrig', 'mittel', 'hoch'].includes(frage.get('grafik'))) option.grafik = frage.get('grafik');
@@ -109,22 +113,24 @@ function ausDemOff(x, z) {
 
 // ---------- Bühne: das, was die Logik auslöst ----------
 let weiterF = null, gesprochen = 0, liveGesprochen = 0, meldeEnde = 0;
-const liveTon = (wer, text) => (option.ton && option.stimmen !== 'aus' ? stimme.hole(wer, text) : null);
+// Ein erfundenes Wesen spricht mit der Stimme seines Körpers
+const liveTon = (wer, text) => (option.ton && option.stimmen !== 'aus' && (spiel.z.wo !== 'fleck' || daten.umweg.stimmen) ? stimme.hole(wer === 'wesen' ? spiel.z.fleck.wesen.koerper : wer, text) : null);
 const buehne = {
   async sag(wer, text, frei) { // frei: Der Satz ist erst im Spiel entstanden, dafür gibt es höchstens eine Live-Stimme
     const f = daten.figuren[wer]; redner = wer; $('rede').querySelector('b').textContent = f.name; $('rede').querySelector('b').style.color = f.farbe; $('rede').querySelector('p').textContent = text; an($('rede')); hud();
-    const k = schluessel(wer, text), dauer = option.ton && option.stimmen !== 'aus' && aufnahmen[k], ton = dauer ? k : frei ? liveTon(wer, text) : null, s = ton ? klang.sprich(ton) : null, lesen = 1.5 + text.length * 0.062;
+    const k = schluessel(wer, text), dauer = option.ton && option.stimmen !== 'aus' && aufnahmen[k], ton = dauer ? k : frei ? liveTon(wer, text) : null, s = ton ? klang.sprich(ton, wer === 'wesen' ? lagen[spiel.z.fleck?.wesen.koerper] : 1) : null, lesen = 1.5 + text.length * 0.062;
     s?.los.then((x) => { gesprochen += x; if (frei) liveGesprochen += x; });
     const vonSelbst = async () => { if (s && await Promise.race([s.los, warte(dauer ? 1.5 : 4)])) await warte(s.dauer + 0.35); else { s?.stopp(); await warte(lesen); } }; // mit Stimme geht es nach dem letzten Wort weiter
     await Promise.race([new Promise((ok) => { weiterF = ok; }), vonSelbst()]); s?.stopp(); weiterF = null; redner = null; an($('rede'), false);
   },
   waehle(texte, frei) { return new Promise((ok) => { const w = $('wahl'); w.replaceChildren(...texte.map((t, i) => el('button', t, (e) => { e.stopPropagation(); an(w, false); ok(i); }))); w.children[frei]?.classList.add('frei'); an(w); hud(); }); },
+  vorab(wer, text) { if (!aufnahmen[schluessel(wer, text)]) liveTon(wer, text); }, // die nächste Zeile schon holen, während die jetzige noch läuft
   // Eigene Ausreden: Eingabefeld, dann die Live-Antwort Zeile für Zeile
   ki: () => live.bereit,
   tippe(a) {
     return new Promise((ok) => {
-      const f = $('eingabe'), t = $('ausrede'), [los, zurueck] = f.querySelectorAll('button'); f.querySelector('label').textContent = a.kopf; t.placeholder = a.platzhalter; t.maxLength = a.laenge; t.value = ''; los.textContent = a.knopf; zurueck.textContent = a.zurueck; $('eingabe-hinweis').textContent = a.hinweis + (stimme.bereit && option.ton && option.stimmen !== 'aus' ? ' ' + a.hinweisStimme : '');
-      const zaehle = () => { $('uebrig').textContent = t.value.length > a.laenge * 0.6 ? `noch ${a.laenge - t.value.length}` : ''; los.disabled = !/\p{L}{2}/u.test(t.value); }, fertig = (x) => { t.blur(); an(f, false); if (beruehrung) { scrollTo(0, 0); groesse(); } ok(x); }; // die Bildschirmtastatur kann die Seite verschoben haben
+      const f = $('eingabe'), t = $('ausrede'), [los, zurueck] = f.querySelectorAll('button'); f.querySelector('label').textContent = a.kopf; t.placeholder = a.platzhalter; t.maxLength = a.laenge; t.value = ''; los.textContent = a.knopf; zurueck.textContent = a.zurueck; $('eingabe-hinweis').textContent = a.hinweis + (stimme.bereit && a.stimmen !== false && option.ton && option.stimmen !== 'aus' ? ' ' + a.hinweisStimme : '');
+      const zaehle = () => { $('uebrig').textContent = t.value.length > a.laenge * 0.6 ? `noch ${a.laenge - t.value.length}` : ''; const da = /\p{L}{2}/u.test(t.value); los.disabled = !da && !(a.leer && !t.value.trim()); if (a.leer) los.textContent = da ? a.knopf : a.knopfLeer; }, fertig = (x) => { t.blur(); an(f, false); if (beruehrung) { scrollTo(0, 0); groesse(); } ok(x); }; // die Bildschirmtastatur kann die Seite verschoben haben
       t.oninput = zaehle; f.onsubmit = (e) => { e.preventDefault(); if (!los.disabled) fertig(t.value.replace(/\s+/g, ' ').trim()); }; zurueck.onclick = () => fertig(null);
       f.onkeydown = (e) => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); f.requestSubmit(); } else if (e.key === 'Escape') fertig(null); };
       zaehle(); an(f); hud(); t.focus({ preventScroll: true });
@@ -148,6 +154,18 @@ const buehne = {
       return leser.ergebnis();
     } }; return lauf;
   },
+  // Weißer Fleck: Die KI entwirft einen Bauplan, src/umweg.js prüft ihn. Beim Warten stehen die Namen da, die schon zu lesen sind
+  entwerfe(text, frueher) {
+    const a = daten.umweg, stopp = new AbortController(), lauf = { abgebrochen: false, grund: '' }; let da = [], extra = '', zeige = () => {}, ende;
+    const schluss = new Promise((ok) => { ende = ok; }), frist = setTimeout(() => { lauf.grund = 'zu langsam'; stopp.abort(); ende(null); }, a.frist * 1000);
+    entwirf(text, frueher, (n) => live.frage(n, { signal: stopp.signal, text: (t) => { da = namen(t); zeige(); } }), () => { extra = a.nochmal; da = []; zeige(); }).then((p) => { if (!p) lauf.grund = 'das Rätsel ging nicht auf'; ende(p); }, (e) => { if (!stopp.signal.aborted) { lauf.grund = e?.code || e?.message || 'unbekannt'; console.warn('Umweg:', lauf.grund); } ende(null); }).finally(() => clearTimeout(frist));
+    lauf.warte = async () => {
+      const w = $('warten'), p = w.querySelector('p'), k = w.querySelector('button'); let n = 0; k.textContent = a.abbrechen; k.onclick = () => { lauf.abgebrochen = true; stopp.abort(); ende(null); };
+      zeige = () => { p.textContent = da.length ? `${a.entsteht} ${da.slice(-3).join(', ')}` : extra || a.warten[n % a.warten.length]; }; const takt = setInterval(() => { n++; zeige(); }, 4500); zeige(); an(w); hud();
+      try { return await schluss; } finally { clearInterval(takt); zeige = () => {}; an(w, false); }
+    }; return lauf;
+  },
+  async waechst(p) { kameraName = 'total'; await warte(0.3); speicher.schreib('heikel', 1); try { await welt.waechst(p, lauf, (n) => klang.spiel(n)); welt.zeige(spiel.z.merker); } finally { speicher.weg('heikel'); } taschen(); sichere(); },
   melde(t) { const m = $('meldung'); m.textContent = t; an(m); clearTimeout(meldeEnde); meldeEnde = setTimeout(() => an(m, false), 6000); },
   pause: (s) => warte(s),
   geaendert() { taschen(); },
@@ -197,6 +215,7 @@ const bilder = { // kleine Zeichnungen für den Tascheninhalt, 64 mal 64
   seil: '<ellipse cx="32" cy="53" rx="24" ry="5" fill="#000" opacity=".16"/><g fill="none" stroke="#3a2614" stroke-width="11"><ellipse cx="32" cy="43" rx="19" ry="8"/><ellipse cx="32" cy="34" rx="18" ry="8"/><ellipse cx="32" cy="25" rx="17" ry="8"/></g><g fill="none" stroke="#d2a867" stroke-width="7"><ellipse cx="32" cy="43" rx="19" ry="8"/><ellipse cx="32" cy="34" rx="18" ry="8"/><ellipse cx="32" cy="25" rx="17" ry="8"/></g><path d="M16 48l5 4M25 50l4 4M35 50l4 3M45 47l4 3M17 38l4 4M27 41l4 3M38 40l4 3M17 29l4 4M27 32l4 3M38 31l4 3" stroke="#8a6230" stroke-width="1.8" stroke-linecap="round"/><path d="M47 22q9-3 8-13" fill="none" stroke="#3a2614" stroke-width="8" stroke-linecap="round"/><path d="M47 22q9-3 8-13" fill="none" stroke="#d2a867" stroke-width="5" stroke-linecap="round"/>',
   brot: '<ellipse cx="32" cy="52" rx="19" ry="5" fill="#000" opacity=".16"/><path d="M12 34q-1-13 9-18t21 0 11 18-9 17-20 1-12-18z" fill="#ead3a4" stroke="#4a2f16" stroke-width="2"/><path d="M19 25q5-7 13-6" stroke="#fff3d2" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M18 38q6-5 12 0t13-3M25 45q8 3 15-2M36 26q6 1 8 6" stroke="#b18e58" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M44 41q5 1 7-3-1 8-7 11z" fill="#4c4a50" opacity=".7"/>'
 };
+const bildVon = (id) => bilder[id] || sachbilder[daten.gegenstaende[id]?.bild] || '';
 const beutel = '<path d="M14 25Q17 5 32 5t18 20" fill="none" stroke="#5b371b" stroke-width="4"/><path d="M8 25h48l3 25q1 8-8 8H13q-9 0-8-8z" fill="#a86f3f" stroke="#2c190b" stroke-width="2.2" stroke-linejoin="round"/><path d="M7 22h50v13q0 11-12 11H19Q7 46 7 35z" fill="#c58d57" stroke="#2c190b" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 26v9q0 6 8 6h24q8 0 8-6v-9" fill="none" stroke="#8a5a30" stroke-width="1.5" stroke-dasharray="3 2.4"/><rect x="28" y="34" width="8" height="18" rx="2" fill="#7b4c27" stroke="#2c190b" stroke-width="1.8"/><circle cx="32" cy="45" r="4" fill="none" stroke="#f0bd55" stroke-width="2.4"/>', bildchen = (k) => `<svg viewBox="0 0 64 64" aria-hidden="true">${k}</svg>`;
 function hud() {
   const frei = bereit && !beschaeftigt && !offen(); an($('oben'), frei); an($('k-tasche'), frei); an($('k-kompass'), frei); an($('tasche'), frei && tascheAuf); if (!frei) { an($('schildchen'), false); $('marken').replaceChildren(); }
@@ -205,9 +224,9 @@ const offen = () => ['titel', 'menue', 'ende', 'kartenblick'].some((i) => !$(i).
 let tascheAuf = false, zuvor = 0;
 function taschen() { // Taschenknopf unten rechts und, wenn geöffnet, der Inhalt
   const dinge = spiel.z.dinge, k = $('k-tasche'), t = $('tasche'), g = gewaehlt; welt.aufraeumen((id) => spiel.sichtbar(id), spiel.z.merker, spiel.z.eigen);
-  k.innerHTML = bildchen(beutel) + (dinge.length ? `<b>${dinge.length}</b>` : '') + (g ? `<i>${bildchen(bilder[g])}</i>` : ''); k.setAttribute('aria-label', `Tasche ${tascheAuf ? 'schließen' : 'öffnen'}, ${dinge.length} Dinge`); k.classList.toggle('offen', tascheAuf);
+  k.innerHTML = bildchen(beutel) + (dinge.length ? `<b>${dinge.length}</b>` : '') + (g ? `<i>${bildchen(bildVon(g))}</i>` : ''); k.setAttribute('aria-label', `Tasche ${tascheAuf ? 'schließen' : 'öffnen'}, ${dinge.length} Dinge`); k.classList.toggle('offen', tascheAuf);
   if (dinge.length > zuvor) { k.classList.remove('neu'); void k.offsetWidth; k.classList.add('neu'); } zuvor = dinge.length;
-  const l = el('div'); l.className = 'dinge'; l.append(...dinge.map((id) => { const b = el('button', null, () => { schliesse(true); if (gewaehlt && gewaehlt !== id) { const a = gewaehlt; gewaehlt = null; tascheAuf = false; taschen(); tue(() => spiel.kombiniere(a, id)); return; } gewaehlt = gewaehlt === id ? null : id; taschen(); }); b.dataset.ding = id; b.innerHTML = bildchen(bilder[id]); b.append(el('span', daten.gegenstaende[id].name)); b.classList.toggle('gewaehlt', g === id); return b; }));
+  const l = el('div'); l.className = 'dinge'; l.append(...dinge.map((id) => { const b = el('button', null, () => { schliesse(true); if (gewaehlt && gewaehlt !== id) { const a = gewaehlt; gewaehlt = null; tascheAuf = false; taschen(); tue(() => spiel.kombiniere(a, id)); return; } gewaehlt = gewaehlt === id ? null : id; taschen(); }); b.dataset.ding = id; b.innerHTML = bildchen(bildVon(id)); b.append(el('span', daten.gegenstaende[id].name)); b.classList.toggle('gewaehlt', g === id); return b; }));
   const w = el('div'); w.className = 'was'; if (g) { const a = el('button', 'Ansehen', () => { gewaehlt = null; tascheAuf = false; taschen(); tue(async () => { await buehne.sag('bastian', daten.gegenstaende[g].text); if (g === 'karte') await karteAuf('ansehen'); }); }); a.dataset.t = 'ding-ansehen'; w.append(el('span', `${daten.gegenstaende[g].name} benutzen mit …`), a); } else w.append(el('span', dinge.length ? 'Was willst du benutzen?' : 'Noch leer. Bis auf etwas Sand.'));
   t.replaceChildren(l, w); an(t, tascheAuf && !k.hidden);
 }
@@ -330,17 +349,23 @@ $('menue').onclick = (e) => { if (e.target === $('menue')) menueZu(); };
 
 async function beginne(stand) { // lädt einen Stand in die laufende Welt, notfalls mit Ortswechsel
   gang = null; spiel.lade(stand); if (welt.name !== spiel.z.wo) { const v = $('vorhang'); v.firstElementChild.textContent = ''; an(v); v.classList.add('zu'); await ladeOrt(spiel.z.wo); v.classList.remove('zu'); an(v, false); }
-  stelleHin(stand.ort || welt.start, welt.name === 'strand' ? 0 : Math.PI); gewaehlt = null; tascheAuf = false; zuvor = spiel.z.dinge.length; kameraName = 'total'; schwenk = schwenkZ = schwung = 0; Object.assign(zoom, { ziel: 1, neigZ: 0, folgt: false }); welt.zeige(spiel.z.merker); if (stand.spuren && stand.ort) welt.spuren.lade(stand.spuren); else { welt.spuren.lade([]); welt.alteSpuren(); } taschen(); sichere(); hud();
+  stelleHin(stand.ort || welt.start, welt.name === 'strand' ? 0 : Math.PI); gewaehlt = null; tascheAuf = false; zuvor = spiel.z.dinge.length; kameraName = 'total'; schwenk = schwenkZ = schwung = 0; Object.assign(zoom, { ziel: 1, neigZ: 0, folgt: false }); welt.richteEin?.(spiel.z.fleck); welt.zeige(spiel.z.merker); if (stand.spuren && stand.ort) welt.spuren.lade(stand.spuren); else { welt.spuren.lade([]); welt.alteSpuren(); } taschen(); sichere(); hud();
 }
 async function neu() { spiel.neu(); spiel.z.spuren = undefined; await beginne(spiel.sichere()); await tue(() => spiel.vorspann()); if (beruehrung || innerWidth < innerHeight) { an($('tipp')); await warte(6); an($('tipp'), false); } }
 const stimmen = () => { klang.stimmlaut(option.stimmen === 'leise' ? 0.45 : 1); if (option.stimmen !== 'aus' && option.ton) klang.vorrat(Object.keys(aufnahmen)); };
 async function start(weiter) { klang.schalte(option.ton); klang.starte(); stimmen(); an($('titel'), false); if (weiter) { await beginne(weiter); if (!spiel.z.besucht.includes(spiel.z.wo)) tue(() => spiel.vorspann()); } else neu(); }
+// Abkürzung für Heikos Test: gleich am durchgezogenen Pfad beginnen. Erscheint nur, wenn die KI antworten kann, und die meldet sich manchmal erst nach dem Titelbild
+function knopfUmweg(n = 0) {
+  if (live.bereit) { const b = el('button', 'Weißen Fleck ausprobieren', async () => { if (speicher.lies('auto') && !b.dataset.sicher) { b.dataset.sicher = 1; b.textContent = 'Ersetzt den laufenden Stand. Trotzdem?'; return; } spiel.neu(); const z = spiel.sichere(); z.besucht = [daten.erster]; z.dinge = ['karte', 'kohle']; Object.assign(z.merker, daten.umweg.probe); await start({ ...z, ort: [0.6, 14.2] }); handle('pfad', 'nutzen'); }); b.className = 'leise'; $('titelknoepfe').append(b); }
+  else if (n < 40) setTimeout(() => { if (!$('titel').hidden) knopfUmweg(n + 1); }, 500);
+}
 function endeZeigen() {
   const p = $('ende').firstElementChild, l = spiel.logbuch, jetzt = [l.zuletzt, spiel.z.merker.tuer], teile = []; let n = 0; sichere(); speicher.weg('auto');
   for (const [kopf, liste, offen] of [['Vom Strand ins Dorf', daten.orte.strand.verlaeufe, (k) => (k === 'umweg' ? 'Ein Weg, den Bastian noch nicht gegangen ist' : 'Eine Antwort, die Bastian noch nicht gegeben hat')], ['Das Haus ohne Tür', daten.orte.dorf.verlaeufe, () => 'Eine Erklärung, die Hedda noch nicht gehört hat']]) {
     const u = el('ul'); for (const [k, v] of Object.entries(liste)) { const li = el('li'); if (l.gesehen.includes(k)) { li.append(el('b', v.titel + (jetzt.includes(k) ? ' (diesmal)' : '') + ': ')); li.append(v.satz); } else { n++; li.textContent = offen(k); } u.append(li); } teile.push(el('h3', kopf), u);
   }
   if (spiel.z.eigen) { const u = el('ul'), li = el('li'); li.append(el('b', spiel.z.eigen.name + ': '), `Bastian behauptete: „${spiel.z.eigen.text}“ Enno hat es ausgehängt.`); u.append(li); teile.unshift(el('h3', 'Deine eigene Ausrede'), u); }
+  if (spiel.z.fleck) { const f = spiel.z.fleck, u = el('ul'), li = el('li'), v = f.ausVorrat ? 'Diesmal ein fertiger Umweg.' : spiel.z.wunsch ? `Dein Eintrag auf der Karte: „${spiel.z.wunsch}“` : 'Frei erfunden, ohne dein Zutun.'; li.append(el('b', f.name + ': '), spiel.z.merker.fleckOffen ? f.satz : 'Bastian hat ihn wieder ausradiert, bevor er fertig war.', ' ', v); u.append(li); teile.unshift(el('h3', 'Der weiße Fleck'), u); }
   const r = el('div'); r.className = 'reihe'; r.append(el('button', 'Noch einmal spielen', () => { an($('ende'), false); neu(); }));
   p.replaceChildren(el('h2', 'Auf zu Griets Lager'), el('p', n ? `Hier endet die Testversion. ${n === 1 ? 'Eine Möglichkeit wartet' : `${['', '', 'Zwei', 'Drei', 'Vier', 'Fünf'][n]} Möglichkeiten warten`} noch, und jede verändert die Insel anders.` : 'Hier endet die Testversion. Du hast alles gesehen, was man bisher behaupten kann. Enno hat es nachgemessen.'), ...teile, r); an($('ende')); hud();
 }
@@ -384,7 +409,7 @@ async function los() {
   document.querySelector('.fuss').textContent = `Testversion ${VERSION}, Grafik über ${R.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL'}`;
   const verloren = R.onDeviceLost; R.onDeviceLost = (i) => { verloren.call(R, i); if (i.reason !== 'destroyed') neustart(); };
   let auto = speicher.lies('auto'); if (auto?.fertig) auto = null; let direkt = false; try { direkt = sessionStorage.getItem('insel-weiter'); sessionStorage.removeItem('insel-weiter'); } catch { /* egal */ }
-  const k = $('titelknoepfe'); if (auto) k.append(el('button', 'Weiterspielen', () => start(auto))); k.append(el('button', 'Neues Spiel', () => start(null))); an($('laden'), false); an(k); if (direkt && auto) start(auto);
+  const k = $('titelknoepfe'); if (auto) k.append(el('button', 'Weiterspielen', () => start(auto))); k.append(el('button', 'Neues Spiel', () => start(null))); knopfUmweg(); an($('laden'), false); an(k); if (direkt && auto) start(auto);
   if (!test) R.setAnimationLoop(bild);
   window.__spiel = { VERSION, R, get bildner() { return bildner; }, get stimmen() { return gesprochen; }, get liveStimmen() { return liveGesprochen; }, get pegel() { return klang.pegel(); }, schritt, male: () => bildner.male(), ort: bildort, treffer, get zustand() { return spiel.z; }, get logbuch() { return spiel.logbuch; }, get beschaeftigt() { return beschaeftigt; }, info: () => ({ webgpu: !!R.backend.isWebGPUBackend, dreiecke: R.info.render.triangles, aufrufe: R.info.render.drawCalls, baum: welt.dreieckeBaum, ms: bildMs, pr, stufe }), bastian: () => welt.figuren.bastian.obj.position.toArray(), klecks: karte.klecksOrt, pfadPunkte: karte.pfadPunkte, get laedt() { return laedt; }, get blick() { return kw.a; }, get gedreht() { return schwenkZ; }, dreh: (w) => { zurueck = false; schwenkZ = w; }, kam, get welt() { return welt; }, zoom };
 }
