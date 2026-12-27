@@ -82,7 +82,7 @@ export class Spiel {
     const g = this.d.gespraeche[id];
     const anfang = this.erste(g.anfang);
     await this.b.kamera(g.kamera || id);
-    await this.rede(anfang ? anfang.zeilen : [], g.live);
+    await this.rede(anfang?.reihum ? this.fassung(anfang, id) : anfang ? anfang.zeilen : [], g.live);
     await this.tue(g.danach);
     for (;;) {
       const offen = g.wahl.map((w, i) => ({ ...w, k: id + i })).filter((w) => this.gilt(w.wenn) && !(w.einmal && this.z.gefragt.includes(w.k)));
