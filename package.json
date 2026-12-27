@@ -1,11 +1,11 @@
 {
   "name": "die-erfundene-insel",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node werkzeug/server.mjs",
-    "test": "node test/logik.mjs && node test/wege.mjs && node test/durchspielen.mjs"
+    "test": "node test/ausrede.mjs && node test/logik.mjs && node test/wege.mjs && node test/durchspielen.mjs"
   },
   "devDependencies": {
     "@fontsource/alegreya-sans": "^5.0.0",

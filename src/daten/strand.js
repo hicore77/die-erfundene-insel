@@ -5,7 +5,9 @@
 //                ['gag', name] (nur Bewegung, nie ein Rätselschritt)
 // Eine Regel mit reihum: [[Befehle], [Befehle]] liefert bei jedem Mal die nächste Fassung.
 //                ['szene', name] ['gespraech', name] ['karte', modus] ['kamera', name] ['klang', name] ['merke', antwort]
-//                ['ort', name] (Ortswechsel) ['ende']
+//                ['ort', name] (Ortswechsel) ['ende'] ['pause', sekunden]
+//                ['eigen', wer, text] (spricht über die eigene Ausrede: {name} und {blick} werden eingesetzt, nie aufgenommen)
+// Eine Antwort mit frei: 'name' öffnet das Eingabefeld für eine eigene Ausrede, siehe ausreden.js. Bedingung 'ki': true
 
 export const figuren = {
   bastian: { name: 'Bastian Kringel', farbe: '#8fd0ff' },
@@ -55,7 +57,7 @@ export const dinge = {
   },
 
   fels: {
-    name: 'Schwarzer Fels', tat: 'Wegschieben',
+    name: 'Schwarzer Fels', tat: 'Wegschieben', eigenerName: true,
     nameWenn: [
       { wenn: { szene: 'denkmal' }, name: 'Naturdenkmal' },
       { wenn: { szene: 'koffer' }, name: 'Reisefertiger Fels' }
@@ -87,6 +89,13 @@ export const dinge = {
       ],
       kohle: [{ tue: [['sag', 'bastian', 'Schwarz auf Schwarz. Mein unauffälligstes Werk.']] }]
     }
+  },
+
+  // Erscheint nur nach einer eigenen Ausrede
+  aushang: {
+    name: 'Amtlicher Aushang', tat: 'Lesen', sichtbarWenn: { aushang: true },
+    ansehen: [{ tue: [['eigen', 'bastian', '{blick}']] }],
+    nutzen: [{ tue: [['eigen', 'bastian', 'Da steht: „Amtlich festgestellt: {name}.“ Mit Stempel. Damit ist es keine Ausrede mehr.']] }]
   },
 
   kuno: {
@@ -374,7 +383,8 @@ export const gespraeche = {
         ['sag', 'bastian', 'Mein Radiergummi liegt auf dem Meeresgrund.'],
         ['sag', 'enno', 'Im Kartenamt hatten wir einen Lehrling, der hat sein Brot nie gegessen. Er hat es verradiert.'],
         ['kamera', null]
-      ] }
+      ] },
+      { text: 'Eigene Ausrede erfinden …', frei: 'fels', wenn: { ki: true } }
     ]
   },
 
@@ -491,7 +501,7 @@ export const verlaeufe = {
 };
 
 export const anfangszustand = {
-  antwort: '', szene: '', felsWeg: false, wegFrei: false, gestempelt: false,
+  antwort: '', aushang: false, szene: '', felsWeg: false, wegFrei: false, gestempelt: false,
   zwiebackGenommen: false, ennoBekannt: false, kunoBekannt: false,
   astGenommen: false, pfadGesehen: false, pfadFrei: false, route: ''
 };

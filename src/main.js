@@ -6,6 +6,8 @@ import { speicher } from './speicher.js';
 import { aufnahmen } from './daten/stimmen.js';
 import { schluessel } from './daten/sprechtext.js';
 import { klang } from './ton.js';
+import { ki as live } from './ki.js';
+import { Leser } from './ausrede.js';
 import * as karte from './karte.js';
 import { baueStrand } from './welt/strand.js';
 import { baueDorf } from './welt/dorf.js';
@@ -16,7 +18,7 @@ let laedt = true; // solange ein Ort aufgebaut wird, stehen Bild und Kamera stil
 const bauten = { strand: baueStrand, dorf: baueDorf };
 
 const $ = (id) => document.getElementById(id), an = (e, x = true) => { e.hidden = !x; };
-const VERSION = '0.7.0', frage = new URLSearchParams(location.search), test = frage.has('test');
+const VERSION = '0.8.0', frage = new URLSearchParams(location.search), test = frage.has('test');
 const beruehrung = matchMedia('(pointer: coarse)').matches, klein = Math.min(screen.width, screen.height) < 600;
 const option = { grafik: beruehrung && klein ? 'niedrig' : navigator.gpu ? 'hoch' : 'mittel', ton: true, stimmen: 'laut', ...(speicher.lies('optionen') || {}) };
 if (['niedrig', 'mittel', 'hoch'].includes(frage.get('grafik'))) option.grafik = frage.get('grafik');
@@ -105,7 +107,7 @@ function ausDemOff(x, z) {
 }
 
 // ---------- Bühne: das, was die Logik auslöst ----------
-let weiterF = null, gesprochen = 0;
+let weiterF = null, gesprochen = 0, meldeEnde = 0;
 const buehne = {
   async sag(wer, text) {
     const f = daten.figuren[wer]; redner = wer; $('rede').querySelector('b').textContent = f.name; $('rede').querySelector('b').style.color = f.farbe; $('rede').querySelector('p').textContent = text; an($('rede')); hud();
@@ -114,7 +116,30 @@ const buehne = {
     const vonSelbst = async () => { if (s && await Promise.race([s.los, warte(1.5)])) await warte(dauer + 0.35); else await warte(lesen); }; // mit Stimme geht es nach dem letzten Wort weiter
     await Promise.race([new Promise((ok) => { weiterF = ok; }), vonSelbst()]); s?.stopp(); weiterF = null; redner = null; an($('rede'), false);
   },
-  waehle(texte) { return new Promise((ok) => { const w = $('wahl'); w.replaceChildren(...texte.map((t, i) => el('button', t, (e) => { e.stopPropagation(); an(w, false); ok(i); }))); an(w); hud(); }); },
+  waehle(texte, frei) { return new Promise((ok) => { const w = $('wahl'); w.replaceChildren(...texte.map((t, i) => el('button', t, (e) => { e.stopPropagation(); an(w, false); ok(i); }))); w.children[frei]?.classList.add('frei'); an(w); hud(); }); },
+  // Eigene Ausreden: Eingabefeld, dann die Live-Antwort Zeile für Zeile
+  ki: () => live.bereit,
+  tippe(a) {
+    return new Promise((ok) => {
+      const f = $('eingabe'), t = $('ausrede'), [los, zurueck] = f.querySelectorAll('button'); f.querySelector('label').textContent = a.kopf; t.placeholder = a.platzhalter; t.maxLength = a.laenge; t.value = ''; los.textContent = a.knopf; zurueck.textContent = a.zurueck; $('eingabe-hinweis').textContent = a.hinweis;
+      const zaehle = () => { $('uebrig').textContent = t.value.length > a.laenge * 0.6 ? `noch ${a.laenge - t.value.length}` : ''; los.disabled = !/\p{L}{2}/u.test(t.value); }, fertig = (x) => { t.blur(); an(f, false); if (beruehrung) { scrollTo(0, 0); groesse(); } ok(x); }; // die Bildschirmtastatur kann die Seite verschoben haben
+      t.oninput = zaehle; f.onsubmit = (e) => { e.preventDefault(); if (!los.disabled) fertig(t.value.replace(/\s+/g, ' ').trim()); }; zurueck.onclick = () => fertig(null);
+      f.onkeydown = (e) => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); f.requestSubmit(); } else if (e.key === 'Escape') fertig(null); };
+      zaehle(); an(f); hud(); t.focus({ preventScroll: true });
+    });
+  },
+  antworte(a, nachrichten) {
+    const stopp = new AbortController(), zeilen = [], leser = new Leser(a, (t) => { zeilen.push(t); wecke(); }); let wecke = () => {}, zu = false;
+    live.frage(nachrichten, { signal: stopp.signal, text: (t) => leser.lies(t) }).then((t) => leser.lies(t, true)).catch((e) => { if (!stopp.signal.aborted) console.warn('Live-Antwort:', e?.code || e?.message); }).finally(() => { zu = true; wecke(); });
+    const lauf = { abgebrochen: false, async hoere(sag) {
+      const w = $('warten'), p = w.querySelector('p'), k = w.querySelector('button'); let n = 0; k.textContent = a.abbrechen; k.onclick = () => { lauf.abgebrochen = zu = true; stopp.abort(); wecke(); };
+      const takt = setInterval(() => { p.textContent = a.warten[++n % a.warten.length]; }, 4500); p.textContent = a.warten[0];
+      try { for (;;) { if (lauf.abgebrochen) return null; if (zeilen.length) { an(w, false); await sag(zeilen.shift()); continue; } if (zu) break; an(w); hud(); await new Promise((ok) => { wecke = ok; }); } } finally { clearInterval(takt); an(w, false); }
+      return leser.ergebnis();
+    } }; return lauf;
+  },
+  melde(t) { const m = $('meldung'); m.textContent = t; an(m); clearTimeout(meldeEnde); meldeEnde = setTimeout(() => an(m, false), 6000); },
+  pause: (s) => warte(s),
   geaendert() { taschen(); },
   async szene(n) { speicher.schreib('heikel', 1); try { await this.wechsel(n); await warte(0.3); } finally { speicher.weg('heikel'); } }, // bleibt das Bild hier hängen, nimmt der nächste Start den einfacheren Grafikweg
   async wechsel(n) { if (!welt.leise.includes(n)) klang.spiel('puff'); await welt.szeneSpiel(n, lauf); welt.zeige({ ...spiel.z.merker, ...welt.folge[n] }); }, // folge: was nach der Bewegung gilt, auch wenn der Merker erst danach gesetzt wird
@@ -138,7 +163,7 @@ async function vorhangAuf() { const v = $('vorhang'); v.classList.remove('zu'); 
 async function tue(f) { // führt eine Handlung aus und speichert danach
   if (beschaeftigt || !bereit) return; beschaeftigt = true; schliesse(); hud();
   try { await f(); } catch (e) { console.error(e); fehler(e); }
-  redner = null; an($('rede'), false); an($('wahl'), false); beschaeftigt = false; kameraName = 'total'; sichere(); hud();
+  redner = null; an($('rede'), false); an($('wahl'), false); an($('eingabe'), false); an($('warten'), false); beschaeftigt = false; kameraName = 'total'; sichere(); hud();
 }
 const sichere = () => { if (!spiel.z.fertig) speicher.schreib('auto', { ...spiel.sichere(), ort: [welt.figuren.bastian.obj.position.x, welt.figuren.bastian.obj.position.z], spuren: welt.spuren.sichere(), zeit: Date.now() }); speicher.schreib('logbuch', spiel.logbuch); };
 function fehler(e) { an($('laden')); $('laden').textContent = 'Hier ist etwas schiefgegangen: ' + e.message; }
@@ -169,7 +194,7 @@ function hud() {
 const offen = () => ['titel', 'menue', 'ende', 'kartenblick'].some((i) => !$(i).hidden);
 let tascheAuf = false, zuvor = 0;
 function taschen() { // Taschenknopf unten rechts und, wenn geöffnet, der Inhalt
-  const dinge = spiel.z.dinge, k = $('k-tasche'), t = $('tasche'), g = gewaehlt; welt.aufraeumen((id) => spiel.sichtbar(id), spiel.z.merker);
+  const dinge = spiel.z.dinge, k = $('k-tasche'), t = $('tasche'), g = gewaehlt; welt.aufraeumen((id) => spiel.sichtbar(id), spiel.z.merker, spiel.z.eigen);
   k.innerHTML = bildchen(beutel) + (dinge.length ? `<b>${dinge.length}</b>` : '') + (g ? `<i>${bildchen(bilder[g])}</i>` : ''); k.setAttribute('aria-label', `Tasche ${tascheAuf ? 'schließen' : 'öffnen'}, ${dinge.length} Dinge`); k.classList.toggle('offen', tascheAuf);
   if (dinge.length > zuvor) { k.classList.remove('neu'); void k.offsetWidth; k.classList.add('neu'); } zuvor = dinge.length;
   const l = el('div'); l.className = 'dinge'; l.append(...dinge.map((id) => { const b = el('button', null, () => { schliesse(true); if (gewaehlt && gewaehlt !== id) { const a = gewaehlt; gewaehlt = null; tascheAuf = false; taschen(); tue(() => spiel.kombiniere(a, id)); return; } gewaehlt = gewaehlt === id ? null : id; taschen(); }); b.dataset.ding = id; b.innerHTML = bildchen(bilder[id]); b.append(el('span', daten.gegenstaende[id].name)); b.classList.toggle('gewaehlt', g === id); return b; }));
@@ -305,6 +330,7 @@ function endeZeigen() {
   for (const [kopf, liste, offen] of [['Vom Strand ins Dorf', daten.orte.strand.verlaeufe, (k) => (k === 'umweg' ? 'Ein Weg, den Bastian noch nicht gegangen ist' : 'Eine Antwort, die Bastian noch nicht gegeben hat')], ['Das Haus ohne Tür', daten.orte.dorf.verlaeufe, () => 'Eine Erklärung, die Hedda noch nicht gehört hat']]) {
     const u = el('ul'); for (const [k, v] of Object.entries(liste)) { const li = el('li'); if (l.gesehen.includes(k)) { li.append(el('b', v.titel + (jetzt.includes(k) ? ' (diesmal)' : '') + ': ')); li.append(v.satz); } else { n++; li.textContent = offen(k); } u.append(li); } teile.push(el('h3', kopf), u);
   }
+  if (spiel.z.eigen) { const u = el('ul'), li = el('li'); li.append(el('b', spiel.z.eigen.name + ': '), `Bastian behauptete: „${spiel.z.eigen.text}“ Enno hat es ausgehängt.`); u.append(li); teile.unshift(el('h3', 'Deine eigene Ausrede'), u); }
   const r = el('div'); r.className = 'reihe'; r.append(el('button', 'Noch einmal spielen', () => { an($('ende'), false); neu(); }));
   p.replaceChildren(el('h2', 'Auf zu Griets Lager'), el('p', n ? `Hier endet die Testversion. ${n === 1 ? 'Eine Möglichkeit wartet' : `${['', '', 'Zwei', 'Drei', 'Vier', 'Fünf'][n]} Möglichkeiten warten`} noch, und jede verändert die Insel anders.` : 'Hier endet die Testversion. Du hast alles gesehen, was man bisher behaupten kann. Enno hat es nachgemessen.'), ...teile, r); an($('ende')); hud();
 }
@@ -343,7 +369,7 @@ async function los() {
   const einfach = frage.has('webgl') || !!option.einfach; if (option.einfach) document.querySelector('.fuss').textContent += ', einfacher Grafikweg nach einem Aussetzer';
   R = new THREE.WebGPURenderer({ canvas: $('bild'), antialias: false, forceWebGL: einfach }); await R.init();
   R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.22; R.shadowMap.enabled = option.grafik !== 'niedrig'; R.shadowMap.type = THREE.PCFShadowMap;
-  kam = new THREE.PerspectiveCamera(40, 1, 0.1, 400); pr = test ? 1 : Math.min(devicePixelRatio || 1, { niedrig: 1.25, mittel: 1.5, hoch: 1.75 }[option.grafik]); stufe = { niedrig: 0, mittel: 1, hoch: 2 }[option.grafik]; bildner = new Bild(R, kam); groesse(); addEventListener('resize', () => { groesse(); if (!laedt) kamera(0, true); });
+  kam = new THREE.PerspectiveCamera(40, 1, 0.1, 400); pr = test ? 1 : Math.min(devicePixelRatio || 1, { niedrig: 1.25, mittel: 1.5, hoch: 1.75 }[option.grafik]); stufe = { niedrig: 0, mittel: 1, hoch: 2 }[option.grafik]; bildner = new Bild(R, kam); groesse(); addEventListener('resize', () => { if (beruehrung && !$('eingabe').hidden) return; groesse(); if (!laedt) kamera(0, true); });
   spiel = new Spiel(daten, buehne, speicher.lies('logbuch')); klang.schalte(option.ton); await ladeOrt(speicher.lies('auto')?.wo || daten.erster); bereit = true;
   document.querySelector('.fuss').textContent = `Testversion ${VERSION}, Grafik über ${R.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL'}`;
   const verloren = R.onDeviceLost; R.onDeviceLost = (i) => { verloren.call(R, i); if (i.reason !== 'destroyed') neustart(); };

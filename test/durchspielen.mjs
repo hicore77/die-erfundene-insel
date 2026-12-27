@@ -1,12 +1,13 @@
 // Spielt alle vier Wege vom Strand ins Dorf und dort alle drei Erklärungen für das Haus ohne Tür im echten Browser mit Klicks (PC) und Berührungen (iPad, Handy) von Anfang bis Ende durch.
-// Die Bildschleife steht still, der Test stellt die Spieluhr. Aufruf: node test/durchspielen.mjs [pc|ipad|handy|handyquer] [1|2|3|4] [--bilder]
-// Die vier Durchgänge laufen unabhängig voneinander; bis zu vier gleichzeitig
+// Die Bildschleife steht still, der Test stellt die Spieluhr. Aufruf: node test/durchspielen.mjs [pc|ipad|handy|handyquer] [1|2|3|4|5] [--bilder]
+// Durchgang 5 spielt eigene Ausreden mit einer nachgestellten KI durch, samt Nachfrage, Ausfall und Abbruch.
+// Die Durchgänge laufen unabhängig voneinander; bis zu vier gleichzeitig
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import { starte } from '../werkzeug/server.mjs';
 
 const geraete = { pc: { w: 1280, h: 800, g: 'mittel' }, ipad: { w: 820, h: 1180, touch: true, g: 'mittel' }, handy: { w: 390, h: 844, touch: true, g: 'niedrig' }, handyquer: { w: 844, h: 390, touch: true, g: 'niedrig' } };
-const wunsch = process.argv.slice(2).filter((a) => geraete[a]), teile = process.argv.slice(2).filter((a) => /^[1-4]$/.test(a)).map(Number), bilder = process.argv.includes('--bilder');
+const wunsch = process.argv.slice(2).filter((a) => geraete[a]), teile = process.argv.slice(2).filter((a) => /^[1-5]$/.test(a)).map(Number), bilder = process.argv.includes('--bilder');
 const programm = [process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => p && fs.existsSync(p));
 const server = await starte(0), adresse = `http://localhost:${server.address().port}/?test&webgl`;
 const browser = await chromium.launch({ executablePath: programm, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -71,7 +72,14 @@ async function spiele(name, teil) {
   const zeichneTuer = async () => { await uhr(0.3); pruefe(await sichtbar('#kartenblick'), 'Karte öffnet nicht'); const l = await p.evaluate(() => __spiel.pfadPunkte()); await ziehe(l.slice(0, 22)); await bild('karte-tuer'); await p.mouse.up(); await ziehe(l.slice(20)); await p.mouse.up(); await uhr(1); await bisRuhe(); };
 
   // Durchgang 2 bis 4 beginnen mit dem Logbuch, das die Durchgänge davor hinterlassen hätten
-  await p.addInitScript((l) => { if (l.length && !localStorage.getItem('insel-logbuch')) localStorage.setItem('insel-logbuch', JSON.stringify({ gesehen: l, partien: l.length, zuletzt: l.at(-1) })); }, ['denkmal', 'koffer', 'klecks'].slice(0, teil - 1));
+  await p.addInitScript((l) => { if (l.length && !localStorage.getItem('insel-logbuch')) localStorage.setItem('insel-logbuch', JSON.stringify({ gesehen: l, partien: l.length, zuletzt: l.at(-1) })); }, teil === 5 ? [] : ['denkmal', 'koffer', 'klecks'].slice(0, teil - 1));
+  if (teil === 5) await p.addInitScript(() => { // antwortet wie im echten Spiel-Link: wachsender Text, Fehler als Objekt, Abbruch über das Signal
+    window.__anfragen = []; window.__antworten = [];
+    window.claude = { use: async (n) => (n !== 'sample' ? null : (nachrichten, o) => new Promise((ok, nein) => {
+      window.__anfragen.push(nachrichten); const t = window.__antworten.shift(); o.signal.addEventListener('abort', () => nein({ code: 'cancelled' }));
+      if (t === undefined) return; if (typeof t === 'object') return void setTimeout(() => nein(t), 30); let i = 0; const w = () => { i = Math.min(t.length, i + 25); o.onText({ text: t.slice(0, i) }); if (i < t.length) setTimeout(w, 5); else ok({ text: t, truncated: false }); }; setTimeout(w, 30);
+    })) };
+  });
   await p.goto(`${adresse}&grafik=${g.g}`); await p.waitForFunction(() => window.__spiel, null, { timeout: 90000 }); 
   if (teil === 1) { await bild('titel');
   await druecke('#titelknoepfe button'); await uhr(1); await p.waitForFunction(() => __spiel.pegel > 0.02, null, { timeout: 20000 }).catch(() => pruefe(false, 'keine Stimme zu hören')); await bisRuhe(); await uhr(2); await bild('strand');
@@ -141,10 +149,27 @@ async function spiele(name, teil) {
   await mach('hedda', 1, ['Ich suche ein Schiff', 'vergessen']); await nimmAusTasche('kohle'); await nimmAusTasche('karte'); await zeichneTuer(); await zuGriet('vergessen');
 
   }
+  // 5. Eigene Ausreden: Nachfrage, dann ein Wal unter Denkmalschutz; danach Ausfall und Abbruch, die fertigen Antworten gehen weiter
+  if (teil === 5) { await vonVorn(); await mach('kartenrohr', 1);
+    const bis = async (s, text) => { for (let i = 0; i < 200; i++) { await uhr(0.25); if (await sichtbar(s)) return; if (await sichtbar('#rede') && text !== 0) await druecke('#rede'); } pruefe(false, s + ' erscheint nicht'); };
+    const antworten = (...l) => p.evaluate((x) => { window.__antworten.push(...x); }, l), anfragen = () => p.evaluate(() => window.__anfragen.length);
+    const zurFrage = async () => { const o = await finde('enno'); await tippe(o.x, o.y); await druecke(p.locator('#blase button').nth(1)); await bis('#wahl'); await druecke(p.locator('#wahl button', { hasText: 'Ich muss ins Dorf' })); await bis('#wahl'); };
+    const behaupte = async (t) => { await bis('#eingabe'); await imBild('#eingabe'); await p.fill('#ausrede', t); await druecke('#eingabe button[type=submit]'); };
+    await zurFrage(); await imBild('#wahl'); await bild('eigene-wahl'); await druecke('#wahl button.frei'); await bis('#eingabe'); pruefe(await p.locator('#eingabe button[type=submit]').isDisabled(), 'Leere Ausrede lässt sich absenden'); await druecke('#k-zurueck'); await bis('#wahl'); await druecke('#wahl button.frei');
+    await antworten('AUSGANG: nachfrage\nENNO: Das ist ein Geräusch. Ich brauche eine Erklärung.', 'AUSGANG: denkmal\nENNO: Ein Wal. Laut Vorschrift gehören Wale ins Wasser, mit höchstens einer Flosse an Land.\nENNO: Seit Dienstag, und noch niemand hat Eintritt kassiert. Das ist ein Versäumnis.\nTITEL: Schlafender Schwarzwal\nBLICK: Jetzt ist es amtlich. Ich hätte ihm wenigstens einen Namen geben sollen.');
+    await behaupte('grmpf'); await bis('#eingabe'); await p.fill('#ausrede', 'Das ist ein Wal, der sich nur kurz hingelegt hat. Bitte nicht wecken, er hatte eine lange Woche.'); await bild('eigene-eingabe'); await druecke('#eingabe button[type=submit]'); await bisRuhe([], async (t) => { if (t.startsWith('Ein Wal.')) { await uhr(1); await bild('eigene-antwort'); } });
+    pruefe(await p.evaluate(() => __spiel.zustand.eigen?.name) === 'Schlafender Schwarzwal' && (await merker()).szene === 'denkmal' && (await merker()).aushang, 'Ausrede wurde nicht wahr'); pruefe(await p.evaluate(() => window.__anfragen[1].length) === 3, 'Nachfrage fehlt im Auftrag');
+    { const vor = JSON.stringify(await merker()); await mach('aushang', 1); await mach('aushang', 0, undefined, async (t) => pruefe(t.startsWith('Jetzt ist es amtlich'), 'falscher Blick: ' + t)); pruefe(JSON.stringify(await merker()) === vor, 'Aushang verändert den Spielstand'); } await uhr(2); await bild('eigene-aushang');
+    await p.reload(); await p.waitForFunction(() => window.__spiel, null, { timeout: 90000 }); await druecke(p.locator('#titelknoepfe button', { hasText: 'Weiterspielen' })); await uhr(1); pruefe(await p.evaluate(() => __spiel.zustand.eigen?.name) === 'Schlafender Schwarzwal', 'Ausrede nach Neuladen weg'); await finde('aushang');
+    await mach('kuno', 'karte'); await insDorf('denkmal', 1); await mach('hedda', 1, ['Ich suche ein Schiff', 'vergessen']); await mach('herd', 1); await mach('vorrat', 'karte'); await zeichneTuer(); await zuGriet('vergessen'); pruefe((await p.textContent('#ende')).includes('Schlafender Schwarzwal'), 'Ausrede fehlt auf dem Schlussblatt');
+    await vonVorn(); pruefe(!(await p.evaluate(() => __spiel.zustand.eigen)), 'alte Ausrede im neuen Spiel'); await zurFrage(); await antworten({ code: 'rate_limited' }); await druecke('#wahl button.frei'); await behaupte('Er gehört meinem Onkel.'); await bis('#wahl'); await bild('eigene-ausfall'); pruefe((await p.evaluate(() => window.__anfragen.at(-1)[0].content)).includes('lange Woche'), 'Enno erinnert sich nicht');
+    const n = await anfragen(); await druecke('#wahl button.frei'); await behaupte('Den hat die Flut gebracht.'); await bis('#warten'); await imBild('#warten'); await bild('eigene-warten'); pruefe(await anfragen() === n + 1, 'Anfrage fehlt'); await druecke('#warten button'); await bis('#wahl', 0);
+    await antworten({ code: 'not_granted' }); await druecke('#wahl button.frei'); await behaupte('Er war schon immer da.'); await bis('#wahl'); pruefe(await p.locator('#wahl button.frei').count() === 0, 'Eigene Ausrede wird ohne Erlaubnis noch angeboten'); await druecke(p.locator('#wahl button', { hasText: 'gekleckst' })); await bisRuhe(); pruefe((await merker()).antwort === 'klecks' && !(await merker()).aushang, 'Fertige Antwort geht nach Ausfall nicht');
+  }
   pruefe(await p.evaluate(() => __spiel.stimmen) > 5, 'Figuren sprechen nicht: ' + await p.evaluate(() => __spiel.stimmen));
   pruefe(!fehler.length, 'Browserfehler: ' + fehler.join(' | ')); await k.close(); return name;
 }
 
-let schlecht = 0; const liste = (teile.length ? teile : [1, 2, 3, 4]).flatMap((t) => (wunsch.length ? wunsch : Object.keys(geraete)).map((n) => [n, t]));
-await Promise.all([1, 2, 3, 4].map(async () => { while (liste.length) { const [n, teil] = liste.shift(), t = Date.now(); try { await spiele(n, teil); console.log(`${n} ${teil}: ${['Naturdenkmal und Geheimeingang', 'Reisefertig und Lieferung', 'Gekleckst und Vergessen', 'Umweg und Vergessen'][teil - 1]} bis zum Ende gespielt (${Math.round((Date.now() - t) / 1000)} s)`); } catch (e) { schlecht++; console.error('FEHLER', e.message.slice(0, 700)); } } }));
+let schlecht = 0; const liste = (teile.length ? teile : [1, 2, 3, 4, 5]).flatMap((t) => (wunsch.length ? wunsch : Object.keys(geraete)).map((n) => [n, t]));
+await Promise.all([1, 2, 3, 4].map(async () => { while (liste.length) { const [n, teil] = liste.shift(), t = Date.now(); try { await spiele(n, teil); console.log(`${n} ${teil}: ${['Naturdenkmal und Geheimeingang', 'Reisefertig und Lieferung', 'Gekleckst und Vergessen', 'Umweg und Vergessen', 'Eigene Ausreden'][teil - 1]} bis zum Ende gespielt (${Math.round((Date.now() - t) / 1000)} s)`); } catch (e) { schlecht++; console.error('FEHLER', e.message.slice(0, 700)); } } }));
 await browser.close(); server.close(); process.exit(schlecht ? 1 : 0);

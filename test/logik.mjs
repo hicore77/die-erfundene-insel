@@ -6,12 +6,17 @@ import { spawn } from 'node:child_process';
 let wahlListe = [], ende = false, texte = new Set();
 const buehne = {
   sag: async (w, t) => { if (!daten.figuren[w]) throw new Error('Unbekannte Figur ' + w); texte.add(t); },
-  waehle: async (o) => { if (!o.length) throw new Error('Gespräch ohne Antwort'); if (!wahlListe.length) throw new Mehr(o.length); return wahlListe.shift(); },
+  waehle: async (o) => { if (!o.length) throw new Error('Gespräch ohne Antwort'); return naechste(o.length); },
   geaendert() {}, ort: async (n) => { if (!daten.orte[n]) throw new Error('Unbekannter Ort ' + n); }, szene: async () => {}, kamera: async () => {}, klang: async () => {}, ende: async () => { ende = true; },
-  gag: async () => {},
+  gag: async () => {}, pause: async () => {},
+  // Eigene Ausreden: zurück oder tippen, danach jeder Ausgang, eine Nachfrage, ein Ausfall und ein Abbruch
+  ki: () => mitKi, tippe: async () => (await naechste(2) ? 'Test' : null),
+  antworte: (a) => { const l = { abgebrochen: false, async hoere(sag) { const arten = [...Object.keys(a.ausgaenge), 'nachfrage', null, 'abbruch'], g = arten[await naechste(arten.length)]; if (g === 'abbruch') l.abgebrochen = true; if (!g || g === 'abbruch') return null; await sag('Test'); return { ausgang: g, zeilen: ['Test'], name: 'Testfels', blick: 'Test' }; } }; return l; },
   karte: async (m) => { if (m === 'ansehen') return; if (spiel.blattFrei(m)) await spiel.blattFertig(m); else await spiel.blattGesperrt(m); }
 };
+const naechste = async (n) => { if (!wahlListe.length) throw new Mehr(n); return wahlListe.shift(); };
 class Mehr extends Error { constructor(n) { super('mehr'); this.n = n; } }
+const mitKi = process.argv[2] !== 'ohneki';
 const spiel = new Spiel(daten, buehne);
 const key = (z) => JSON.stringify([z.merker, [...z.dinge].sort(), [...z.gefragt].sort(), z.wo, z.fertig]);
 
@@ -38,7 +43,7 @@ let fehler = 0;
 for (const o of Object.values(daten.orte)) for (const [id, d] of Object.entries(o.dinge)) for (const r of [...d.ansehen, ...d.nutzen, ...Object.values(d.mit || {}).flat()]) for (const f of r.reihum || []) { for (const [art] of f) if (!['sag', 'gag', 'klang'].includes(art)) { console.error(`Spaß ${id} verändert den Spielstand: ${art}`); fehler++; } f.filter(([art]) => art === 'sag').forEach(([, w, t]) => buehne.sag(w, t)); }
 const nur = process.argv[2], strand = daten.orte.strand, dorf = daten.orte.dorf;
 // ohne Angabe laufen alle Logbuch-Fälle gleichzeitig in eigenen Prozessen
-if (nur === undefined) { const c = await Promise.all(['leer', ...Object.keys(strand.verlaeufe)].map((n) => new Promise((ok) => spawn(process.execPath, [process.argv[1], n], { stdio: 'inherit' }).on('exit', ok)))); process.exit(c.some(Boolean) || fehler ? 1 : 0); }
+if (nur === undefined) { const c = await Promise.all(['leer', 'ohneki', ...Object.keys(strand.verlaeufe)].map((n) => new Promise((ok) => spawn(process.execPath, [process.argv[1], n], { stdio: 'inherit' }).on('exit', ok)))); process.exit(c.some(Boolean) || fehler ? 1 : 0); }
 
 // Alle erreichbaren Stände ab den Anfängen; fertig(z) sagt, wo die Suche ankommt. Liefert Zahl, Sackgassen und Ziele.
 async function suche(anfaenge, fertig, logbuch) {
@@ -51,10 +56,11 @@ async function suche(anfaenge, fertig, logbuch) {
   const gut = new Set(ziele.keys()), st = [...gut]; while (st.length) for (const p of vor.get(st.pop()) || []) if (!gut.has(p)) { gut.add(p); st.push(p); }
   return { zahl: alle.size, sack: alle.size - gut.size, ziele: [...ziele.values()], vor };
 }
-const zuletzt = nur === 'leer' ? '' : nur, lb = JSON.stringify({ gesehen: zuletzt ? [zuletzt] : [], zuletzt, partien: zuletzt ? 1 : 0 });
+const zuletzt = nur === 'leer' || nur === 'ohneki' ? '' : nur, lb = JSON.stringify({ gesehen: zuletzt ? [zuletzt] : [], zuletzt, partien: zuletzt ? 1 : 0 });
 spiel.logbuch = JSON.parse(lb); spiel.neu(); const s1 = await suche([spiel.sichere()], (z) => z.wo !== 'strand', lb);
 const enden = new Set(s1.ziele.map((z) => (z.merker.route === 'umweg' ? 'umweg' : z.merker.antwort)));
-console.log(`Strand, Logbuch „${zuletzt || 'leer'}“: ${s1.zahl} Spielstände, ${s1.sack} Sackgassen, Wege ins Dorf: ${[...enden].join(', ')}`);
+console.log(`Strand, Logbuch „${zuletzt || 'leer'}“${mitKi ? '' : ', ohne KI'}: ${s1.zahl} Spielstände, ${s1.sack} Sackgassen, Wege ins Dorf: ${[...enden].join(', ')}`);
+if (mitKi && !s1.ziele.some((z) => z.eigen && z.merker.aushang)) { console.error('Eigene Ausrede führt nicht ins Dorf'); fehler++; }
 if (s1.sack || enden.size !== Object.keys(strand.verlaeufe).length) fehler++;
 if (s1.ziele.some((z) => !z.dinge.includes('karte'))) { console.error('Ohne Karte im Dorf angekommen'); fehler++; }
 

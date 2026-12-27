@@ -1,5 +1,6 @@
 // Spiellogik ohne Grafik. Liest die Daten eines Kapitels mit seinen Orten und spricht über „bühne“ mit Welt und Oberfläche.
 import { gesagt } from './daten/sprechtext.js';
+import { auftrag } from './ausrede.js';
 
 export const NEIN = ['Das passt zusammen wie Möwe und Benimmregeln.', 'Nein. Und das sagt jemand, der Inseln erfindet.', 'Interessante Idee. Schlecht, aber interessant.', 'Das habe ich auf der Akademie anders gelernt.'];
 
@@ -18,6 +19,7 @@ export class Spiel {
   wert(k) {
     if (k.startsWith('hat:')) return this.z.dinge.includes(k.slice(4));
     if (k.startsWith('gesehen:')) return this.logbuch.gesehen.includes(k.slice(8));
+    if (k === 'ki') return !!this.b.ki?.();
     if (k === 'partien') return this.logbuch.partien;
     if (k === 'zuletzt') return this.logbuch.zuletzt;
     return this.z.merker[k];
@@ -26,12 +28,13 @@ export class Spiel {
   erste(liste) { return (liste || []).find((r) => this.gilt(r.wenn)); }
 
   sichtbar(id) { return this.gilt(this.ort.dinge[id].sichtbarWenn); }
-  name(id) { const d = this.ort.dinge[id]; return (this.erste(d.nameWenn) || d).name; }
+  name(id) { const d = this.ort.dinge[id]; return (d.eigenerName && this.z.eigen?.name) || (this.erste(d.nameWenn) || d).name; }
 
   async tue(befehle) {
     for (const [art, a, w] of befehle || []) {
       const z = this.z;
       if (art === 'sag') await this.b.sag(a, w);
+      else if (art === 'eigen') { const e = z.eigen; if (e) await this.b.sag(a, w.replace(/\{(\w+)\}/g, (_, k) => e[k])); }
       else if (art === 'gib') { if (!z.dinge.includes(a)) z.dinge.push(a); this.b.geaendert(); }
       else if (art === 'nimm') { z.dinge = z.dinge.filter((x) => x !== a); this.b.geaendert(); }
       else if (art === 'setze') { z.merker[a] = w; this.b.geaendert(); }
@@ -40,7 +43,7 @@ export class Spiel {
       else if (art === 'karte') await this.b.karte(a);
       else if (art === 'ort') { this.verbuche(); await this.b.ort(a, z.merker.route); z.wo = a; await this.b.angekommen?.(z.merker.route); await this.vorspann(); }
       else if (art === 'ende') { this.schliesseAb(); await this.b.ende(); }
-      else if (art === 'gag' || art === 'szene' || art === 'kamera' || art === 'klang') await this.b[art](a);
+      else if (art === 'gag' || art === 'szene' || art === 'kamera' || art === 'klang' || art === 'pause') await this.b[art](a);
       else throw new Error('Unbekannter Befehl: ' + art);
     }
   }
@@ -83,13 +86,29 @@ export class Spiel {
     await this.tue(g.danach);
     for (;;) {
       const offen = g.wahl.map((w, i) => ({ ...w, k: id + i })).filter((w) => this.gilt(w.wenn) && !(w.einmal && this.z.gefragt.includes(w.k)));
-      const w = offen[await this.b.waehle(offen.map((o) => o.text))];
+      const w = offen[await this.b.waehle(offen.map((o) => o.text), offen.findIndex((o) => o.frei))];
+      if (w.frei) { if (await this.ausrede(w.frei)) { await this.b.kamera(null); return; } continue; }
       if (w.einmal) this.z.gefragt.push(w.k);
       await this.b.sag('bastian', gesagt(w.text));
       for (const [wer, t] of w.zeilen) await this.b.sag(wer, t);
       await this.tue(w.tue);
       if (w.weiter) { await this.gespraech(w.weiter); return; }
       if (w.schluss) { await this.b.kamera(null); return; }
+    }
+  }
+
+  // Eigene Ausrede: tippen lassen, die Figur live antworten lassen, dann in eine der vorbereiteten Antworten münden.
+  // Liefert false, wenn der Spieler zurück will oder keine brauchbare Antwort kommt. Dann steht wieder die Auswahl da.
+  async ausrede(id) {
+    const a = this.d.ausreden[id], verlauf = [], l = this.logbuch;
+    for (;;) {
+      const text = await this.b.tippe(a); if (!text) return false; verlauf.push([text]);
+      const antwort = this.b.antworte(a, auftrag(a, verlauf, l.ausreden)); // läuft schon, während Bastian spricht
+      await this.b.sag('bastian', text); const r = await antwort.hoere((t) => this.b.sag(a.wer, t));
+      if (!r) { if (!antwort.abgebrochen) { await this.b.sag(a.wer, a.stoerung); this.b.melde?.(a.stoerungHinweis); } return false; }
+      if (r.ausgang === 'nachfrage') { if (verlauf.length > a.nachfragen) return false; verlauf.at(-1)[1] = r.zeilen.join(' '); continue; }
+      this.z.eigen = { text, name: r.name, blick: r.blick }; l.ausreden = [...(l.ausreden || []), text].slice(-6);
+      await this.tue(a.aushang); await this.tue(this.d.gespraeche[a.gespraech].wahl.find((w) => w.tue?.some(([art, x]) => art === 'merke' && x === a.ausgaenge[r.ausgang].antwort)).tue); return true;
     }
   }
 

@@ -2,6 +2,7 @@
 // Dinge, Hilfe und Anfang gehören zum jeweiligen Ort. Ein neuer Ort braucht nur eine Zeile hier und seine 3D-Szene in src/welt.
 import * as strand from './strand.js';
 import * as dorf from './dorf.js';
+export { ausreden } from './ausreden.js';
 
 export const orte = { strand, dorf };
 export const erster = 'strand';
