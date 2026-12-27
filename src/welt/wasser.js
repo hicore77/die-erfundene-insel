@@ -1,7 +1,7 @@
 // Meer mit echter Dünung, Brandung, Auflaufen am Strand, Spiegelung und Schaum. Himmel mit ziehenden Wolken.
 import * as THREE from 'three';
 import { zeit, zufall, malen, klemme } from './grund.js';
-const { Fn, positionWorld, positionLocal, vec2, vec3, float, mix, smoothstep, sin, cos, normalize, cameraPosition, dot, max, min, pow, abs, clamp, texture, reflect, varying, reflector, fract } = THREE.TSL;
+const { Fn, positionWorld, positionLocal, vec2, vec3, float, mix, smoothstep, sin, cos, normalize, cameraPosition, dot, max, min, pow, abs, clamp, texture, reflect, varying, reflector, fract, exp, fog } = THREE.TSL;
 
 function daten(n, f, farbe = false) { const d = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const c = f(x / n, y / n), i = (y * n + x) * 4; d[i] = c[0] * 255; d[i + 1] = c[1] * 255; d[i + 2] = (c[2] ?? 0) * 255; d[i + 3] = 255; } const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 12; t.needsUpdate = true; return t; }
 // Kachelbare Kräuselwellen mit spitzen Kämmen: R und G Neigung, B Höhe
@@ -18,6 +18,11 @@ function schaumBild() { const r = zufall(19), zellen = (n) => Array.from({ lengt
 let schaumT, kraeuselT; const bilder = (niedrig) => { schaumT ??= schaumBild(); kraeuselT ??= kraeusel(niedrig ? 256 : 512); };
 
 const HORIZONT = vec3(0.06, 0.12, 0.23), ZENIT = vec3(0.008, 0.018, 0.06);
+// Dunst: dünn in der Nähe, dichter in der Ferne und am Boden, in Richtung Mond heller
+export function baueDunst(szene, mond, ab, dichte) {
+  const m = vec3(...mond.clone().normalize().toArray()), weg = positionWorld.sub(cameraPosition), l = weg.length(), licht = pow(max(dot(weg.div(l), m), 0), 5), tief = exp(max(positionWorld.y, 0).mul(-0.09));
+  szene.fogNode = fog(HORIZONT.mul(0.8).add(vec3(0.2, 0.22, 0.24).mul(licht)), float(1).sub(exp(max(l.sub(ab), 0).mul(-dichte).mul(tief.mul(0.75).add(0.25)))));
+}
 export function baueHimmel(szene, mond, niedrig) {
   bilder(niedrig); const m = vec3(...mond.clone().normalize().toArray());
   const sterne = malen(niedrig ? 2048 : 4096, niedrig ? 1024 : 2048, (g, b, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, b, h); const r = zufall(77); for (let i = 0; i < 2300; i++) { const y = Math.pow(r(), 1.3) * h * 0.47, s = r(); g.fillStyle = `rgba(${225 + r() * 30 | 0},235,255,${0.12 + s * s * 0.75})`; g.beginPath(); g.arc(r() * b, y, 0.45 + s * s * s * 1.2, 0, 7); g.fill(); } });

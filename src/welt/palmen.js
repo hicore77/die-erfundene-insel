@@ -1,7 +1,8 @@
 // Kokospalmen, Bananenstauden, Farne, Sträucher und Strandgras. Alles berechnet, keine Bilddateien.
 import * as THREE from 'three';
 import { mat, malen, zeit, zufall, klemme, stufe } from './grund.js';
-const { positionLocal, positionWorld, normalViewGeometry, attribute, sin, cos, vec3, float, texture, uv, dot, normalize, cameraPosition, max, pow, vertexColor } = THREE.TSL;
+import { laubStoff, blattNormale, strauch, dickicht, kriecher, baum } from './laub.js';
+const { positionLocal, positionWorld, attribute, sin, cos, vec3, float, texture, uv, dot, normalize, cameraPosition, max, pow, vertexColor } = THREE.TSL;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 // Sammelt Dreiecke mit Farbe und Windgewicht (wehe.x = Ausschlag, wehe.y = Phase)
@@ -61,13 +62,7 @@ function blatt(N, r, { ort, dreh, auf, bogen, lang, breit, teile = 9, stiel = 0.
 function banane(samen) { const N = new Netz(), r = zufall(samen * 71 + 5); for (let s = 0; s < 3; s++) { const o = V((r() - 0.5) * 0.7, 0, (r() - 0.5) * 0.7), h = 0.7 + r() * 0.8; for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283; N.punkt(o.clone().add(V(Math.cos(a) * 0.09, 0, Math.sin(a) * 0.09)), V(Math.cos(a), 0, Math.sin(a)), [0.16, 0.17, 0.06], 0, 0, 0, 0); N.punkt(o.clone().add(V(Math.cos(a) * 0.05, h, Math.sin(a) * 0.05)), V(Math.cos(a), 0, Math.sin(a)), [0.17, 0.24, 0.07], 0, 1, 0.05, 0); } const b = N.p.length / 3 - 12; for (let k = 0; k < 6; k++) { const n = (k + 1) % 6; N.flaeche(b + k * 2, b + k * 2 + 1, b + n * 2); N.flaeche(b + k * 2 + 1, b + n * 2 + 1, b + n * 2); }
   for (let k = 0; k < 8; k++) blatt(N, r, { ort: o.clone().add(V(0, h, 0)), dreh: k * 2.4 + r(), auf: 1.35 - k * 0.11, bogen: 1.1 + r() * 0.8, lang: 1.25 + r() * 0.65, breit: 0.2 + r() * 0.06, teile: 12, risse: 1.3 }); } return N.geometrie(); }
 function farn(samen) { const N = new Netz(), r = zufall(samen * 53 + 3); for (let k = 0; k < 15; k++) wedel(N, r, { ort: V((r() - 0.5) * 0.12, 0.02, (r() - 0.5) * 0.12), dreh: k * 2.4 + r() * 0.4, auf: 1.25 - k * 0.045, bogen: 1.2 + r() * 0.5, lang: 0.95 + r() * 0.45, paare: 17, fieder: 0.24, breite: 0.045, haengt: 0.3 }); return N.geometrie(); }
-function strauch(samen, blueten, fein) { // Zweige mit Blattquirlen, innen dunkel, außen hell
-  const N = new Netz(), r = zufall(samen * 41 + 9), Z = fein ? 74 : 34;
-  for (let k = 0; k < Z; k++) { const a = k * 2.39996 + r() * 0.5, y = Math.pow((k + r()) / Z, 0.75), R = 0.6 * Math.sqrt(1 - y * y * 0.88) * (0.7 + r() * 0.4), o = V(Math.cos(a) * R, y * 0.86 + 0.04, Math.sin(a) * R), innen = klemme(R / 0.55 * 0.5 + y * 0.6, 0.35, 1.05), n = fein ? 7 : 5, gr = -0.2 + r() * 0.45;
-    for (let q = 0; q < n; q++) { const jung = q / n; blatt(N, r, { ort: o.clone().add(V((r() - 0.5) * 0.05, jung * 0.05, (r() - 0.5) * 0.05)), dreh: a + (q - n / 2) * 0.62 + r() * 0.5 + (q % 2 ? 0.5 : -0.5), auf: 0.05 + jung * 0.95 + y * 0.25, bogen: 0.75 + r() * 0.6, lang: (0.27 + r() * 0.1) * (1.1 - jung * 0.45), breit: 0.052 + r() * 0.016, teile: fein ? 5 : 3, risse: 0.12, stiel: 0.1, farbe: gr + jung * 0.25, dunkel: innen * (0.75 + jung * 0.35) }); } }
-  if (blueten) for (let k = 0; k < 13; k++) { const a = r() * 6.283, y = 0.25 + r() * 0.7, R = 0.68 * Math.sqrt(1 - y * y * 0.85), o = V(Math.cos(a) * R, y * 0.9, Math.sin(a) * R), aus = V(Math.cos(a), 0.6, Math.sin(a)).normalize(), u = aus.clone().cross(V(0, 1, 0)).normalize(), v = u.clone().cross(aus), m = N.punkt(o, aus, [0.45, 0.02, 0.06], 0.5, 0.5, 0.1, a); const rand = []; for (let j = 0; j < 10; j++) { const w = j / 10 * 6.283, q = j % 2 ? 0.045 : 0.085; rand.push(N.punkt(o.clone().addScaledVector(u, Math.cos(w) * q).addScaledVector(v, Math.sin(w) * q).addScaledVector(aus, 0.03), aus, [0.62, 0.06, 0.09], 0, 0, 0.1, a)); } rand.forEach((x, j) => N.flaeche(m, x, rand[(j + 1) % 10])); }
-  return N.geometrie(); }
-function gras(samen) { const N = new Netz(), r = zufall(samen * 29 + 1); for (let k = 0; k < 46; k++) { const a = r() * 6.283, o = V(Math.cos(a) * r() * 0.16, 0, Math.sin(a) * r() * 0.16), h = 0.2 + r() * 0.3, aus = V(Math.cos(a), 0, Math.sin(a)), s = V(-aus.z, 0, aus.x).multiplyScalar(0.008), b = 0.1 + r() * 0.28, n = V(aus.x * 0.3, 1, aus.z * 0.3).normalize(), c = misch([0.13, 0.17, 0.05], [0.4, 0.36, 0.17], r()), ph = r() * 6;
+function gras(samen) { const N = new Netz(), r = zufall(samen * 29 + 1); for (let k = 0; k < 58; k++) { const a = r() * 6.283, o = V(Math.cos(a) * r() * 0.16, 0, Math.sin(a) * r() * 0.16), h = 0.13 + r() * r() * 0.42, aus = V(Math.cos(a), 0, Math.sin(a)), s = V(-aus.z, 0, aus.x).multiplyScalar(0.008), b = 0.1 + r() * 0.28, n = V(aus.x * 0.3, 1, aus.z * 0.3).normalize(), c = misch([0.07, 0.125, 0.03], [0.27, 0.27, 0.1], r() * r()), ph = r() * 6;
   const A = N.punkt(o.clone().sub(s), n, c, 0, 0, 0, ph), B = N.punkt(o.clone().add(s), n, c, 1, 0, 0, ph), m = o.clone().addScaledVector(aus, b * 0.35).add(V(0, h * 0.62, 0)), C = N.punkt(m.clone().sub(s), n, c, 0, 0.5, 0.2, ph), D = N.punkt(m.clone().add(s), n, c, 1, 0.5, 0.2, ph), E = N.punkt(o.clone().addScaledVector(aus, b).add(V(0, h * 0.9, 0)), n, c, 0.5, 1, 0.55, ph); N.flaeche(A, B, C); N.flaeche(B, D, C); N.flaeche(C, D, E); } return N.geometrie(); }
 
 // Rinde der Kokospalme: grau, längs rissig, unregelmäßige Blattnarben, Flechten
@@ -83,21 +78,22 @@ const blattBild = () => malen(512, 512, (g) => { const r = zufall(14); g.fillSty
   g.fillStyle = 'rgba(255,255,235,.75)'; g.fillRect(124, 0, 8, 512); g.fillStyle = 'rgba(60,65,50,.35)'; g.fillRect(118, 0, 6, 512); g.fillRect(132, 0, 6, 512); g.restore();
   for (let x = 262; x < 512; x += 11) { g.fillStyle = `rgba(${r() < 0.5 ? '70,75,60' : '255,255,235'},${0.14 + r() * 0.16})`; g.fillRect(x, 0, 3 + r() * 3, 512); } g.fillStyle = 'rgba(255,255,230,.6)'; g.fillRect(380, 0, 8, 512); g.fillStyle = 'rgba(50,55,40,.4)'; g.fillRect(372, 0, 8, 512); g.fillRect(388, 0, 8, 512); });
 
-export function pflanzen(szene, plaetze, hoeheAn, guete, mond) {
+export function pflanzen(szene, plaetze, hoeheAn, guete, mond, zweigT) {
   const niedrig = guete === 'niedrig', w = attribute('wehe', 'vec2'), t = zeit, p = positionWorld;
   const boe = sin(t.mul(0.7).add(p.x.mul(0.18)).add(p.z.mul(0.12))).mul(0.5).add(0.6);
   const wind = positionLocal.add(vec3(sin(t.mul(1.3).add(w.y)).mul(0.12).add(boe.mul(0.13)), sin(t.mul(1.7).add(w.y.mul(1.7))).mul(0.11), cos(t.mul(1.1).add(w.y)).mul(0.1)).mul(w.x)).add(vec3(sin(t.mul(5.3).add(w.y.mul(4))), cos(t.mul(4.7).add(w.y.mul(3))), 0).mul(w.x.mul(0.014)));
-  const bb = blattBild(), laubM = mat({ vertexColors: true, map: bb, color: new THREE.Color(1.75, 1.7, 1.55), side: THREE.DoubleSide, roughness: 0.52, envMapIntensity: 0.55 }); laubM.positionNode = wind; laubM.normalNode = normalViewGeometry;
+  const bb = blattBild(), laubM = mat({ vertexColors: true, map: bb, color: new THREE.Color(1.75, 1.7, 1.55), side: THREE.DoubleSide, roughness: 0.7, envMapIntensity: 0.4 }); laubM.positionNode = wind; laubM.normalNode = blattNormale();
   // Mondlicht scheint durch die Blätter
   const m = vec3(...mond.clone().normalize().toArray()), durch = pow(max(dot(normalize(p.sub(cameraPosition)), m), 0), 5); laubM.emissiveNode = vertexColor().rgb.mul(texture(bb, uv()).r).mul(durch.mul(0.55).add(0.03)).mul(vec3(0.75, 0.95, 0.8));
   const b = rinde(); b.wrapS = b.wrapT = THREE.RepeatWrapping; const stammM = mat({ vertexColors: true, map: b, bumpMap: niedrig ? null : b, bumpScale: 2.4, roughness: 0.95 }); stammM.positionNode = wind;
-  const sorten = { palme1: () => palme(1, 6.3, 1.9, !niedrig), palme2: () => palme(2, 7.4, 1.0, !niedrig), palme3: () => palme(3, 5.0, 2.5, !niedrig), fern1: () => palme(4, 6.8, 1.2, false), fern2: () => palme(5, 5.6, 1.9, false), banane: () => [null, banane(2)], farn: () => [null, farn(3)], strauch: () => [null, strauch(4, false, !niedrig)], bluete: () => [null, strauch(6, true, !niedrig)], busch: () => [null, strauch(9, false, false)], gras: () => [null, gras(5)] };
+  const sorten = { palme1: () => palme(1, 6.3, 1.9, !niedrig), palme2: () => palme(2, 7.4, 1.0, !niedrig), palme3: () => palme(3, 5.0, 2.5, !niedrig), fern1: () => palme(4, 6.8, 1.2, false), fern2: () => palme(5, 5.6, 1.9, false), banane: () => [null, banane(2)], farn: () => [null, farn(3)], strauch: () => [null, null, ...strauch(4, !niedrig)], bluete: () => [null, null, ...strauch(6, !niedrig, true)], busch: () => [null, null, dickicht(9, !niedrig)], fernbusch: () => [null, null, dickicht(12, false)], winde: () => [null, null, kriecher(3, !niedrig)], baum: () => { const [a, b] = baum(5, !niedrig); return [a, null, b]; }, fernbaum: () => { const [a, b] = baum(8, false); return [a, null, b]; }, gras: () => [null, gras(5)] };
+  const zweigM = laubStoff(zweigT, mond, niedrig), bluetenM = mat({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6 }), stoffe = [stammM, laubM, zweigM, bluetenM];
   let dreiecke = 0; const M = new THREE.Object3D(), gruppen = {}; // je Himmelsrichtung ein eigenes Bündel, damit nur gezeichnet wird, was man sieht
   for (const q of plaetze) (gruppen[(q[2] < 9 ? 'v' : q[2] < 24.5 ? 'h' : 'w') + (q[1] < 0 ? 'l' : 'r')] ??= []).push(q);
   for (const [name, f] of Object.entries(sorten)) {
     let geos; for (const [ecke, gruppe] of Object.entries(gruppen)) {
-      let orte = gruppe.filter((q) => q[0] === name); if (niedrig) orte = orte.filter((q, i) => !q[5] && (!/gras|busch|farn/.test(name) || i % 3 === 0)); if (!orte.length) continue;
-      (geos ??= f()).forEach((geo, k) => { if (!geo) return; const I = new THREE.InstancedMesh(geo, k ? laubM : stammM, orte.length); I.castShadow = ecke[0] !== 'w' && !/fern|gras/.test(name); I.receiveShadow = !/fern/.test(name); I.raycast = () => {};
+      let orte = gruppe.filter((q) => q[0] === name); if (niedrig) orte = orte.filter((q, i) => !q[5] && (!/gras|busch|farn|winde|baum/.test(name) || i % 3 === 0)); if (!orte.length) continue;
+      (geos ??= f()).forEach((geo, k) => { if (!geo) return; const I = new THREE.InstancedMesh(geo, stoffe[k], orte.length); I.castShadow = ecke[0] !== 'w' && !/fern|gras|winde/.test(name); I.receiveShadow = !/fern/.test(name); I.raycast = () => {};
         orte.forEach(([, x, z, s = 1, dreh], i) => { M.position.set(x, hoeheAn(x, z) - 0.05, z); M.rotation.y = dreh ?? i * 2.4 + x; M.scale.setScalar(s); M.updateMatrix(); I.setMatrixAt(i, M.matrix); }); I.computeBoundingSphere(); I.boundingSphere.radius += 1; szene.add(I); dreiecke += geo.index.count / 3 * orte.length; });
     }
   }

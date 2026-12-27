@@ -1,9 +1,10 @@
 // Der Maßstabstrand als 3D-Szene. Kennt keine Rätsel, nur Orte, Bilder und Bewegungen.
 import * as THREE from 'three';
-import { mat, netz, kasten, kugel, rohr, drehkoerper, textur, modell, schatten, zeit, zufall, klemme, stufe, malen, einstellung } from './grund.js';
+import { mat, netz, kasten, kugel, rohr, drehkoerper, textur, modell, schatten, zeit, zufall, klemme, stufe, malen, einstellung, verschmelze } from './grund.js';
 import { pflanzen } from './palmen.js';
-import { baueHimmel, baueMond, baueMeer } from './wasser.js';
-import { sandStoff, ritzStoff, rillen, Spuren } from './sand.js';
+import { ladeLaub } from './laub.js';
+import { baueHimmel, baueMond, baueMeer, baueDunst } from './wasser.js';
+import { sandStoff, Bewuchs, ritzStoff, rillen, Spuren } from './sand.js';
 import { baueRingsum, waldPlaetze, pfadX } from './ringsum.js';
 import { baueKleinkram } from './kleinkram.js';
 import { bastian, enno, kuno, fussschatten } from './figuren.js';
@@ -34,7 +35,7 @@ function achse(n, von, a, b, bis) { const innen = Math.round((b - a) / 0.237 * n
 
 export async function baueStrand(szene, guete) {
   const niedrig = guete === 'niedrig'; einstellung.relief = !niedrig;
-  const [sand, klippe, bretter, scheune, felsT, felsM, felsM2, felsM3, moeweM, muschelM] = await Promise.all([textur('sand'), textur('sandfoto'), textur('bretter_grau'), textur('scheune'), textur('fels'), modell('fels_1'), modell('fels_2'), modell('fels_3'), modell('moewe'), modell('zs_muschel')]);
+  const [klippeN, laubT, laubN, wieseT, sand, klippe, bretter, scheune, felsT, felsM, felsM2, felsM3, moeweM, muschelM] = await Promise.all([niedrig ? null : textur('fels_n', 1, false), textur('waldboden'), niedrig ? null : textur('waldboden_n', 1, false), textur('wiese'), textur('sand'), textur('sandfoto'), textur('bretter_grau'), textur('scheune'), textur('fels'), modell('fels_1'), modell('fels_2'), modell('fels_3'), modell('moewe'), modell('zs_muschel')]);
   const [B, E, K] = await Promise.all([bastian(), enno(), kuno()]); if (niedrig) [B, E].forEach(fussschatten);
   const mond = new THREE.Vector3(-7.2, 4.1, -24);
 
@@ -43,16 +44,16 @@ export async function baueStrand(szene, guete) {
   baueMond(szene, mond);
 
   // ---- Licht ----
-  szene.fog = new THREE.Fog(0x2a4064, 26, 150);
-  szene.add(new THREE.HemisphereLight(0x6f92dc, 0x2a261f, niedrig ? 1.0 : 0.6));
-  const mondL = new THREE.DirectionalLight(0xb4c8ff, 2.7); mondL.position.set(-9, 15, -9); mondL.target.position.set(1, 0, 0); szene.add(mondL, mondL.target);
-  if (!niedrig) { mondL.castShadow = true; mondL.shadow.mapSize.setScalar(guete === 'hoch' ? 2048 : 1024); Object.assign(mondL.shadow.camera, { left: -15, right: 15, top: 14, bottom: -12, near: 1, far: 50 }); mondL.shadow.bias = -0.0006; mondL.shadow.normalBias = 0.03; }
-  const vorn = new THREE.DirectionalLight(0xffc79a, 1.0); vorn.position.set(5, 7, 14); szene.add(vorn);
+  baueDunst(szene, mond, 14, 0.0125);
+  szene.add(new THREE.HemisphereLight(0x7d9be0, 0x3a3026, niedrig ? 1.1 : 0.75));
+  const mondL = new THREE.DirectionalLight(0xbccfff, 3.1); mondL.position.set(-9, 15, -9); mondL.target.position.set(1, 0, 0); szene.add(mondL, mondL.target);
+  szene.userData.mondlicht = mondL; if (!niedrig) { mondL.castShadow = true; mondL.shadow.mapSize.setScalar(guete === 'hoch' ? 2048 : 1024); Object.assign(mondL.shadow.camera, { left: -15, right: 15, top: 14, bottom: -12, near: 1, far: 50 }); mondL.shadow.bias = -0.0006; mondL.shadow.normalBias = 0.03; }
+  const vorn = new THREE.DirectionalLight(0xf0d2bc, 0.62); vorn.position.set(5, 7, 14); szene.add(vorn);
 
   // ---- Boden ----
   const gx = achse(niedrig ? 0.7 : 1, -95, -12, 16, 75), gz = achse(niedrig ? 0.7 : 1, -32, -11, 24, 95), bg = new THREE.PlaneGeometry(1, 1, gx.length - 1, gz.length - 1);
   const bp = bg.attributes.position; for (let i = 0; i < bp.count; i++) { const x = gx[i % gx.length], z = gz[i / gx.length | 0]; bp.setXYZ(i, x, hoehe(x, z), z); } bg.computeVertexNormals(); bg.computeBoundingSphere();
-  const bm = sandStoff(sand, klippe, niedrig);
+  const bewuchs = new Bewuchs(), bm = sandStoff({ sand, klippe, klippeN, laub: laubT, laubN, wiese: wieseT }, bewuchs, niedrig);
   const boden = new THREE.Mesh(bg, bm); boden.receiveShadow = true; szene.add(boden);
   const auflegen = (b, t, map, x, z, dreh, deck = 1) => { const g = new THREE.PlaneGeometry(b, t, 14, 14).rotateX(-Math.PI / 2).rotateY(dreh), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + x, hoehe(p.getX(i) + x, p.getZ(i) + z) + 0.025, p.getZ(i) + z); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat({ map, transparent: true, opacity: deck, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.receiveShadow = true; m.raycast = () => {}; szene.add(m); return m; };
   // Windrose, mit dem Stock in den Sand geritzt
@@ -88,7 +89,7 @@ export async function baueStrand(szene, guete) {
     for (let q = -3; q <= 3; q++) for (const s of [-1, 1]) { const pts = []; for (let k = 0; k <= 7; k++) pts.push(new THREE.Vector3(...rumpf(q / 3.6, s * (k + 0.2) / 6.6))); wrack.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 9, 0.065, 6), dunkel)); }
     wrack.add(netz(kasten(0.2, 0.24, 6.6), dunkel, 0, -0.02, 0), netz(kasten(0.2, 2.9, 0.26), dunkel, 0, 1.35, 3.72, 0.16), netz(rohr(0.05, 0.1, 2.6, 8), dunkel, 0, 2.95, 4.6, 1.05), netz(kasten(0.2, 2.2, 0.24), dunkel, 0, 1.1, -3.6, -0.1), netz(rohr(0.09, 0.15, 5, 10), dunkel, 0, 2.4, -0.3, 0.1, 0, 0.06), netz(rohr(0.05, 0.05, 2.9, 8), dunkel, -0.12, 3.9, -0.1, 0, 0, Math.PI / 2 + 0.16));
     const st = new THREE.PlaneGeometry(2.5, 2.2, 12, 10), sp = st.attributes.position; for (let i = 0; i < sp.count; i++) { const x = sp.getX(i), y = sp.getY(i); sp.setZ(i, 0.35 * Math.cos(x * 1.1) * (1 - (y / 1.1) ** 2) + 0.05 * Math.sin(x * 7)); if (y < -1) sp.setY(i, y + 0.5 * Math.abs(Math.sin(x * 4.3)) + (x > 0.4 ? 0.6 : 0)); } st.computeVertexNormals(); const tuch = malen(512, 512, (g) => { g.fillStyle = '#b9a988'; g.fillRect(0, 0, 512, 512); const r = zufall(3); for (let i = 0; i < 512; i += 3) { g.fillStyle = `rgba(60,45,30,${0.03 + r() * 0.07})`; g.fillRect(i, 0, 1, 512); g.fillRect(0, i, 512, 1); } for (let i = 1; i < 5; i++) { g.fillStyle = 'rgba(50,36,22,.5)'; g.fillRect(i * 102, 0, 3, 512); for (let y = 0; y < 512; y += 12) g.fillRect(i * 102 - 4, y, 11, 2); } for (let i = 0; i < 26; i++) { const x = r() * 512, y = 512 - r() * r() * 512, q = 20 + r() * 80, v = g.createRadialGradient(x, y, 1, x, y, q); v.addColorStop(0, `rgba(58,44,30,${0.15 + r() * 0.3})`); v.addColorStop(1, 'rgba(60,46,30,0)'); g.fillStyle = v; g.fillRect(0, 0, 512, 512); } }); const segel = new THREE.Mesh(st, mat({ map: tuch, side: THREE.DoubleSide })); segel.position.set(-0.2, 2.75, 0); segel.rotation.z = 0.16; wrack.add(segel);
-    wrack.position.set(0.1, -0.35, -5.4); wrack.rotation.set(-0.1, 0.62, -0.42); szene.add(wrack); fertig(wrack); }
+    wrack.position.set(0.1, -0.35, -5.4); wrack.rotation.set(-0.1, 0.62, -0.42); szene.add(wrack); fertig(wrack); const fest = verschmelze([[wrack]]); wrack.clear(); szene.add(...fest.children); }
 
   // Schiffsglocke am Balken
   const glocke = G(); let schwing; { glocke.add(netz(rohr(0.08, 0.1, 2.1, 10), dunkel, -0.55, 0.95, 0, 0, 0, 0.05), netz(rohr(0.08, 0.1, 2.1, 10), dunkel, 0.55, 0.95, 0, 0, 0, -0.05), netz(kasten(1.45, 0.14, 0.16), dunkel, 0, 2.0, 0));
@@ -132,20 +133,22 @@ export async function baueStrand(szene, guete) {
   [[-2.6, 1.3, 0.12], [1.9, 0.9, 0.09], [-3.7, 5.3, 0.13], [3.4, 4.6, 0.1]].forEach(([x, z, s], i) => { const m = muschelM.clone(true); m.scale.setScalar(s * 2); m.traverse((o) => { if (o.isMesh) o.material = i % 2 ? messingMuschel : perle; }); setze(m, x, z, i * 2, 0.03); schatten(m); });
   const moewen = [[3.3, 0, 0, glocke], [-5.8, 1.32, -4.4]].map(([, y, , an], i) => { const m = moeweM.clone(true); m.traverse((o) => { if (o.isMesh) { const alt = o.material; o.material = mat({ color: alt.color, roughness: 0.8 }); } }); m.scale.setScalar(0.95); if (an) { m.position.set(0.35, 2.06, 0); m.rotation.y = -0.6; an.add(m); } else { m.position.set(0.86, 1.62, -8.9); m.rotation.y = 0.8; steg.add(m); } schatten(m); return m; });
   // Dorf Vorläufig
-  const dorf = G(), strohT = malen(256, 256, (g) => { g.fillStyle = '#6b5636'; g.fillRect(0, 0, 256, 256); const r = zufall(12); for (let i = 0; i < 5200; i++) { const h = r(); g.strokeStyle = h < 0.4 ? 'rgba(40,28,16,.5)' : h < 0.8 ? 'rgba(160,132,84,.45)' : 'rgba(205,180,125,.4)'; const x = r() * 256, y = r() * 256; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 7, y + 14 + r() * 26); g.stroke(); } }); strohT.wrapS = strohT.wrapT = THREE.RepeatWrapping; strohT.repeat.set(4, 1.5);
+  const huetten = [], dorf = G(), strohT = malen(256, 256, (g) => { g.fillStyle = '#6b5636'; g.fillRect(0, 0, 256, 256); const r = zufall(12); for (let i = 0; i < 5200; i++) { const h = r(); g.strokeStyle = h < 0.4 ? 'rgba(40,28,16,.5)' : h < 0.8 ? 'rgba(160,132,84,.45)' : 'rgba(205,180,125,.4)'; const x = r() * 256, y = r() * 256; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 7, y + 14 + r() * 26); g.stroke(); } }); strohT.wrapS = strohT.wrapT = THREE.RepeatWrapping; strohT.repeat.set(4, 1.5);
   const stroh = mat({ map: strohT, bumpMap: strohT, bumpScale: 4, side: THREE.DoubleSide }), fenster = new THREE.MeshBasicMaterial({ color: 0xffb24d, fog: false });
   [[10.6, -8.6, 0.3, 0xa98a70], [12.3, -7.9, -0.2, 0x8f9a86], [11.7, -10.0, 0.1, 0x9b8f82], [13.9, -9.0, 0.5, 0xa07868]].forEach(([x, z, r, f]) => { const wand = mat({ map: bretter, color: f }), g = G(netz(kasten(1.35, 0.95, 1.1), wand, 0, 0.78, 0), netz(kasten(1.8, 0.07, 1.75), dunkel, 0, 0.3, 0.12), netz(kasten(0.26, 0.6, 0.03), dunkel, 0.32, 0.64, 0.56)); // Pfahlbau mit Palmstrohdach
     [-0.8, 0.8].forEach((a) => [-0.65, 0.9].forEach((b) => g.add(netz(rohr(0.045, 0.055, b > 0 ? 2.1 : 1.0, 7), dunkel, a, b > 0 ? 0.35 : -0.1, b)))); g.add(netz(kasten(1.6, 0.04, 0.04), dunkel, 0, 0.72, 0.9));
     [[1.35, 0.75, 1.62], [0.98, 0.62, 1.98]].forEach(([q, h, y]) => { const d = netz(new THREE.ConeGeometry(q, h, 18, 3, true), stroh, 0, y, 0.08), p = d.geometry.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < -h * 0.4) p.setY(i, p.getY(i) - (i % 3) * 0.05); d.geometry.computeVertexNormals(); g.add(d); });
-    g.add(netz(kasten(0.3, 0.32, 0.03), fenster, -0.3, 0.86, 0.56), netz(kasten(0.02, 0.32, 0.04), dunkel, -0.3, 0.86, 0.565), netz(kasten(0.3, 0.02, 0.04), dunkel, -0.3, 0.86, 0.565)); setze(g, x, z, r, 0.25); fertig(g); });
+    g.add(netz(kasten(0.3, 0.32, 0.03), fenster, -0.3, 0.86, 0.56), netz(kasten(0.02, 0.32, 0.04), dunkel, -0.3, 0.86, 0.565), netz(kasten(0.3, 0.02, 0.04), dunkel, -0.3, 0.86, 0.565)); setze(g, x, z, r, 0.25); fertig(g); huetten.push([g]); });
+  szene.add(...verschmelze(huetten).children); huetten.forEach(([g]) => g.removeFromParent());
   szene.add(dorf);
   const plaetze = [['palme1', 9.6, -3.4, 1, 2.6], ['palme2', 8.4, 0.9, 1, 1.2], ['palme3', -7.9, 3.4, 1, 0.4], ['palme1', -9.2, 5.6, 1.05, 4], ['palme2', 8.0, -7.6, 0.8, 2], ['palme3', 10.8, 2.6, 1.1, 3.6], ['palme1', 6.9, -8.6, 0.72, 0.6], ['palme2', -11.4, 3.2, 0.95],
     ['fern1', 9.2, -11.4, 0.8], ['fern2', 13.6, -5.4, 1], ['fern1', 15.6, -9.5, 1], ['fern2', 12.0, -1.6, 1], ['fern1', 14.6, 1.6, 1], ['fern2', 15.4, -12.4, 0.9], ['fern1', 17.6, -6.8, 1.1], ['fern2', -12.6, 7.2, 1.1], ['fern1', 11.9, -12.6, 0.8], ['fern2', 17.8, -2.0, 1.1],
     ['banane', 9.0, -2.2, 1], ['banane', 8.2, -6.2, 0.9], ['banane', -8.6, 2.2, 1], ['banane', 10.4, 0.2, 1.2], ['banane', 11.4, -4.6, 1.2], ['farn', 8.0, 2.2, 1], ['farn', 7.9, -5.5, 0.9], ['farn', -7.4, 4.8, 1.1], ['farn', -8.8, 3.6, 1.2], ['farn', 8.9, 3.2, 1.2], ['farn', 9.6, -6.0, 1.1], ['farn', 9.3, -0.6, 1.2],
-    ['strauch', 8.6, -3.4, 1.1], ['strauch', 9.0, 1.9, 1.3], ['strauch', -9.6, 4.3, 1.4], ['strauch', 10.4, -6.7, 1.3], ['strauch', 11.6, 1.2, 1.5], ['strauch', 10.2, 4.0, 1.4], ['strauch', 12.6, -3.2, 1.5], ['strauch', 6.9, -7.4, 0.9], ['bluete', 7.7, 3.4, 0.9], ['bluete', -7.0, 5.6, 0.9], ['bluete', 8.3, -4.7, 0.9], ['bluete', 9.9, -1.9, 1.2]];
+    ['strauch', 8.6, -3.4, 1.1], ['strauch', 9.0, 1.9, 1.3], ['strauch', -9.6, 4.3, 1.4], ['strauch', 10.4, -6.7, 1.3], ['strauch', 11.6, 1.2, 1.5], ['strauch', 10.2, 4.0, 1.4], ['strauch', 12.6, -3.2, 1.5], ['strauch', 6.9, -7.4, 0.9], ['bluete', 7.7, 3.4, 0.9], ['bluete', -7.0, 5.6, 0.9], ['bluete', 8.3, -4.7, 0.9], ['bluete', 9.9, -1.9, 1.2],
+    ['winde', 7.4, 5.2, 1.2], ['winde', 6.7, 6.3, 0.9], ['winde', 7.6, 1.6, 1], ['winde', -7.4, 6.2, 1.1], ['winde', -6.9, 7.4, 0.8], ['winde', 8.2, 8.4, 1.3], ['winde', -8.4, 11.6, 1.2]];
   { const r = zufall(31); for (let i = 0, n = 0; i < 4000 && n < 150; i++) { const x = -14 + r() * 28, z = -11 + r() * 18, h = hoehe(x, z); if (h < 0.62 + r() * 1.2 || (Math.abs(quer(x, z) - 1.1) < 1.3 && auf(x, z) > 2) || ufer(x, z) < 6.3 || (Math.abs(x) < 6.6 && z > 1)) continue; plaetze.push(['gras', x, z, 0.7 + r() * 0.8]); n++; } }
   plaetze.push(...waldPlaetze(hoehe, ufer, niedrig));
-  const dreieckeBaum = pflanzen(szene, plaetze, hoehe, guete, mond);
+  bewuchs.fuelle(plaetze); const dreieckeBaum = pflanzen(szene, plaetze, hoehe, guete, mond, await ladeLaub(niedrig));
   // Glühwürmchen
   const wn = niedrig ? 14 : 34, funken = new THREE.InstancedMesh(new THREE.SphereGeometry(0.022, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffe07a, fog: false }), wn), fr = zufall(5), fo = Array.from({ length: wn }, () => [6 + fr() * 6, fr() * 1.6 + 0.4, -6 + fr() * 8, fr() * 9]); funken.frustumCulled = false; funken.raycast = () => {}; szene.add(funken);
 
@@ -172,7 +175,7 @@ export async function baueStrand(szene, guete) {
 
   // ---- Hinter der Kamera und Kleinkram ----
   const schwade = malen(128, 128, (g) => { const r = zufall(41); for (let i = 0; i < 46; i++) { const a = r() * 6.3, q = Math.sqrt(r()) * 34, R = 9 + r() * 19, x = 64 + Math.cos(a) * q, y = 64 + Math.sin(a) * q, v = g.createRadialGradient(x, y, 0, x, y, R), h = 190 + r() * 65 | 0; v.addColorStop(0, `rgba(${h},${h},${h},.2)`); v.addColorStop(1, `rgba(${h},${h},${h},0)`); g.fillStyle = v; g.fillRect(0, 0, 128, 128); } });
-  const ringsum = baueRingsum({ szene, setze, fertig, hoehe, niedrig, holz, dunkel, eisen, ziel, ziele, schwade, auflegen });
+  const ringsum = baueRingsum({ szene, setze, fertig, hoehe, niedrig, holz, dunkel, eisen, ziel, ziele, schwade, auflegen, laubT });
   const klein = baueKleinkram({ szene, setze, fertig, hoehe, ufer, niedrig, holz, dunkel, grau, steg, wrackHolz: mat({ map: scheune, color: 0x9a7b5c }), schein });
 
   // ---- Zustand des Felsens ----

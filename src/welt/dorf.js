@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { mat, netz, kasten, kugel, rohr, drehkoerper, textur, modell, schatten, zeit, zufall, klemme, stufe, malen, einstellung, verschmelze } from './grund.js';
 import { pflanzen } from './palmen.js';
-import { baueHimmel, baueMond } from './wasser.js';
-import { Spuren, andererBoden, sandRelief, zurKamera } from './sand.js';
+import { ladeLaub } from './laub.js';
+import { baueHimmel, baueMond, baueDunst } from './wasser.js';
+import { Spuren, Bewuchs, andererBoden, sandRelief, zurKamera } from './sand.js';
 import { bastian, hedda, fussschatten } from './figuren.js';
 import { G, werkstoffe, wand, strohdach, fensterchen, brettertuer, haus, schiefe, laterne, schimmer, tafel, schrift, fass, eimer, lichterkette } from './teile.js';
 const { positionWorld, normalWorldGeometry, vec2, vec3, float, mix, smoothstep, sin, mx_noise_float, texture, length, max, min, abs, pow } = THREE.TSL;
@@ -20,21 +21,23 @@ function achse(n, von, a, b, bis) { const innen = Math.round((b - a) / 0.3 * n),
 
 export async function baueDorf(szene, guete) {
   const niedrig = guete === 'niedrig'; einstellung.relief = !niedrig;
-  const [W, rasen, lehm, huhnM, felsM, felsM2] = await Promise.all([werkstoffe(), textur('rasen'), textur('feldweg'), modell('huhn'), modell('fels_1'), modell('fels_2')]);
+  const [laubT, laubN, wieseT, lehmN, W, lehm, huhnM, felsM, felsM2] = await Promise.all([textur('waldboden'), niedrig ? null : textur('waldboden_n', 1, false), textur('wiese'), niedrig ? null : textur('feldweg_n', 1, false), werkstoffe(), textur('feldweg'), modell('huhn'), modell('fels_1'), modell('fels_2')]);
   const [B, H] = await Promise.all([bastian(), hedda()]); if (niedrig) [B, H].forEach(fussschatten);
   const mond = new THREE.Vector3(-7.2, 4.6, -24); baueHimmel(szene, mond, niedrig); baueMond(szene, mond);
 
   // ---- Licht ----
-  szene.fog = new THREE.Fog(0x2a4064, 30, 170); szene.add(new THREE.HemisphereLight(0x7f9fe0, 0x33291f, niedrig ? 1.15 : 0.8));
-  const mondL = new THREE.DirectionalLight(0xb4c8ff, 2.4), zumMond = new THREE.Vector3(-9, 15, -7); mondL.position.copy(zumMond); szene.add(mondL, mondL.target);
-  if (!niedrig) { mondL.castShadow = true; mondL.shadow.mapSize.setScalar(guete === 'hoch' ? 2048 : 1024); Object.assign(mondL.shadow.camera, { left: -15, right: 15, top: 14, bottom: -12, near: 1, far: 55 }); mondL.shadow.bias = -0.0006; mondL.shadow.normalBias = 0.03; }
-  const vorn = new THREE.DirectionalLight(0xffc79a, 0.8); vorn.position.set(5, 7, 14); szene.add(vorn);
+  baueDunst(szene, mond, 16, 0.011); szene.userData.dunst = 0.3; szene.add(new THREE.HemisphereLight(0x7d9be0, 0x3a3026, niedrig ? 1.15 : 0.8));
+  const mondL = new THREE.DirectionalLight(0xbccfff, 2.9), zumMond = new THREE.Vector3(-9, 15, -7); mondL.position.copy(zumMond); szene.add(mondL, mondL.target);
+  szene.userData.mondlicht = mondL; if (!niedrig) { mondL.castShadow = true; mondL.shadow.mapSize.setScalar(guete === 'hoch' ? 2048 : 1024); Object.assign(mondL.shadow.camera, { left: -15, right: 15, top: 14, bottom: -12, near: 1, far: 55 }); mondL.shadow.bias = -0.0006; mondL.shadow.normalBias = 0.03; }
+  const vorn = new THREE.DirectionalLight(0xf0d2bc, 0.55); vorn.position.set(5, 7, 14); szene.add(vorn);
 
+  const bewuchs = new Bewuchs();
   // ---- Boden: festgetretener Lehm auf Platz und Wegen, sonst Gras ----
   { const gx = achse(niedrig ? 0.6 : 1, -100, -13, 14, 100), gz = achse(niedrig ? 0.6 : 1, -70, -9, 20, 75), g = new THREE.PlaneGeometry(1, 1, gx.length - 1, gz.length - 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = gx[i % gx.length], z = gz[i / gx.length | 0]; p.setXYZ(i, x, hoehe(x, z), z); } g.computeVertexNormals(); g.computeBoundingSphere();
     const q = positionWorld, r = sandRelief(niedrig ? 128 : 256), a = texture(r, q.xz.mul(0.4)), b = texture(r, q.zx.mul(0.15)), n = mx_noise_float(q.xz.mul(0.8)).mul(0.9).add(mx_noise_float(q.xz.mul(3.1)).mul(0.35));
     const platz = length(vec2(q.x.mul(0.8), q.z.sub(2.6))).sub(6.6), sued = max(abs(q.x.add(2.2).add(sin(q.z.sub(12).mul(0.13)).mul(1.2))).sub(1.1), float(7).sub(q.z)), ost = max(abs(q.z.sub(2.4).sub(sin(q.x.sub(6).mul(0.22)).mul(0.9))).sub(1.0), float(5).sub(q.x)), west = max(abs(q.z.sub(2.6).sub(sin(q.x.add(9).mul(0.3)).mul(0.8))).sub(1.0), q.x.add(6)), gruen = smoothstep(-0.5, 0.75, min(min(platz, sued), min(ost, west)).add(n));
-    const le = texture(lehm, q.xz.mul(0.34)).rgb.mul(texture(lehm, q.zx.mul(0.09)).r.mul(0.9).add(0.5)).mul(vec3(1.0, 0.8, 0.58)), gr = texture(rasen, q.xz.mul(0.3)).rgb.mul(texture(rasen, q.zx.mul(0.07)).g.mul(1.5).add(0.35)).mul(vec3(0.42, 0.62, 0.3)), farbe = mix(le, gr, gruen).mul(a.b.sub(0.5).mul(0.5).add(1)), neigung = a.xy.sub(0.5).add(b.xy.sub(0.5)).mul(0.6);
+    const le = texture(lehm, q.xz.mul(0.34)).rgb.mul(texture(lehm, q.zx.mul(0.09)).r.mul(0.9).add(0.5)).mul(vec3(1.0, 0.8, 0.58)), pf = bewuchs.an(q), laubig = smoothstep(0.2, 0.62, pf.r.add(n.mul(0.22))), wi = texture(wieseT, q.xz.mul(0.33)).rgb.mul(texture(wieseT, q.zx.mul(0.05)).g.mul(0.9).add(0.55)).mul(vec3(0.4, 0.44, 0.32)), gr = mix(wi, texture(laubT, q.xz.mul(0.42)).rgb.mul(vec3(0.6, 0.57, 0.52)), laubig), farbe = mix(le, gr, gruen).mul(a.b.sub(0.5).mul(0.5).add(1)).mul(pf.r.mul(-0.3).add(1));
+    let neigung = a.xy.sub(0.5).add(b.xy.sub(0.5)).mul(0.6); if (!niedrig) { const e1 = texture(lehmN, q.xz.mul(0.34)).xy.sub(0.5), e2 = texture(laubN, q.xz.mul(0.42)).xy.sub(0.5); neigung = neigung.add(mix(e1.mul(1.2), e2.mul(1.4), gruen).mul(vec2(1, -1))); }
     const m = mat({ roughness: 0.95 }); m.colorNode = farbe; m.normalNode = zurKamera(normalWorldGeometry.add(vec3(neigung.x, 0, neigung.y))); andererBoden(farbe, neigung, float(0.95)); szene.userData.boden = new THREE.Mesh(g, m); szene.userData.boden.receiveShadow = true; szene.add(szene.userData.boden); }
   const boden = szene.userData.boden, spuren = new Spuren(szene, hoehe, niedrig ? 160 : 500);
 
@@ -127,7 +130,8 @@ export async function baueDorf(szene, guete) {
   { const r = zufall(61), belegt = (x, z, d) => HAEUSER.some(([a, b]) => Math.hypot(x - a, z - b) < 2.6 + d) || Math.hypot(x - T.x, z - T.z) < 4.4 + d || Math.hypot(x - V.x, z - V.z) < 2.2 + d, weg = (x, z) => Math.min(z > 7 ? Math.abs(x - suedX(z)) : 99, x > 5 ? Math.abs(z - ostZ(x)) : 99, x < -6 ? Math.abs(z - westZ(x)) : 99);
     for (let i = 0, n = 0; i < 3000 && n < 150; i++) { const x = -15 + r() * 30, z = -9 + r() * 28; if (Math.hypot(x * 0.8, z - 2.6) < 7.4 || weg(x, z) < 1.4 || belegt(x, z, -0.6)) continue; plaetze.push(['gras', x, z, 0.7 + r() * 0.8]); n++; }
     for (let i = 0, n = 0; i < 4000 && n < (niedrig ? 34 : 84); i++) { const a = r() * 6.283, q = 15 + r() * 26, x = Math.cos(a) * q, z = 2 + Math.sin(a) * q; if (weg(x, z) < 2.4 || belegt(x, z, 0.8) || (z > 14 && Math.abs(x + 1) < 7 + (z - 14) * 0.5) || z > 40) continue; const s = r(); plaetze.push([s < 0.45 ? (r() < 0.5 ? 'fern1' : 'fern2') : s < 0.75 ? 'busch' : s < 0.88 ? 'strauch' : 'farn', x, z, 0.8 + r() * 0.5]); n++; } }
-  const dreieckeBaum = pflanzen(szene, plaetze, hoehe, guete, mond);
+  { const r = zufall(87); for (let i = 0, n = 0, m = 0; i < 3000 && n < (niedrig ? 30 : 95); i++) { const a = r() * 6.283, q = 19 + r() * 27, x = Math.cos(a) * q, z = 2 + Math.sin(a) * q; if ((z > 10 && Math.abs(x + 1) < 8 + (z - 10) * 0.55) || z > 36) continue; n++; plaetze.push([m++ % 3 ? 'fernbusch' : 'fernbaum', x, z, 1.1 + r() * 0.8]); } plaetze.push(['baum', -12.6, 11.6, 1.05, 1], ['baum', 13.2, -1.5, 1.1, 3], ['baum', -13.5, -4.5, 1.15, 5], ['baum', 0.8, -11.8, 1.1, 2]); }
+  bewuchs.fuelle(plaetze); const dreieckeBaum = pflanzen(szene, plaetze, hoehe, guete, mond, await ladeLaub(niedrig));
   const wn = niedrig ? 10 : 26, funken = new THREE.InstancedMesh(new THREE.SphereGeometry(0.022, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffe07a, fog: false }), wn), fr = zufall(5), fo = Array.from({ length: wn }, () => { const a = fr() * 6.283, q = 7 + fr() * 6; return [Math.cos(a) * q, fr() * 1.6 + 0.4, 4 + Math.sin(a) * q, fr() * 9]; }); funken.frustumCulled = false; funken.raycast = () => {}; szene.add(funken);
 
   // Ruhende Teile je Himmelsrichtung zusammenfassen; Bewegliches und Klickflächen bleiben einzeln

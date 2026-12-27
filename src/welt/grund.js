@@ -13,7 +13,7 @@ export async function bytes(p) {
 }
 const tl = new THREE.TextureLoader(), gl = new THREE.GLTFLoader().setMeshoptDecoder(THREE.MeshoptDecoder);
 export async function textur(name, wdh = 1, farbe = true) {
-  const t = await tl.loadAsync(pfad('material/texturen/' + name + '.jpg'));
+  const t = await tl.loadAsync(pfad('material/texturen/' + (name.includes('.') ? name : name + '.jpg')));
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh, wdh); t.anisotropy = 4;
   if (farbe) t.colorSpace = THREE.SRGBColorSpace;
   return t;

@@ -29,16 +29,17 @@ export function baueKrabbe(muetze) {
 }
 
 export function baueRingsum(c) {
-  const { szene, setze, fertig, hoehe, niedrig, holz, dunkel, eisen, ziel, schwade, auflegen } = c, hell = mat({ color: 0xead9ae }), regungen = [], ruhend = [];
+  const { szene, setze, fertig, hoehe, niedrig, holz, dunkel, eisen, ziel, schwade, auflegen, laubT } = c, hell = mat({ color: 0xead9ae }), regungen = [], ruhend = [];
   const tafel = (b, h, zeichne) => netz(kasten(b, h, 0.03), mat({ map: malen(256, Math.round(256 * h / b), (g, B, H) => { g.fillStyle = '#e6d3a4'; g.fillRect(0, 0, B, H); const r = zufall(6); for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(80,55,25,${r() * 0.12})`; g.fillRect(0, r() * H, B, 1 + r() * 2); } g.fillStyle = '#2b1c10'; g.textAlign = 'center'; zeichne(g, B, H); }) }));
 
   // ---- Gestrichelter Pfad: fünf Striche Erde, dazwischen blankes Papier ----
   const N = 9, laenge = (PFAD[1] - PFAD[0]) / N, erdeT = malen(128, 256, (g, B, H) => { const r = zufall(51); g.clearRect(0, 0, B, H); for (let i = 0; i < 1500; i++) { const y = r() * H, m = Math.sin(y / H * 3.14) ** 0.3, x = B / 2 + (r() - 0.5) * B * 0.8 * m, q = 3 + r() * 9, h = r(); g.fillStyle = h < 0.55 ? 'rgba(66,44,27,.4)' : h < 0.85 ? 'rgba(98,68,42,.36)' : 'rgba(146,108,70,.4)'; g.beginPath(); g.ellipse(x, y, q, q * 0.6, r() * 3, 0, 7); g.fill(); } for (let i = 0; i < 40; i++) { const s = r() < 0.5 ? -1 : 1; g.fillStyle = `rgba(${150 + r() * 40 | 0},${140 + r() * 30 | 0},125,.9)`; g.beginPath(); g.ellipse(B / 2 + s * (B * 0.4 + r() * 6), 14 + r() * (H - 28), 2 + r() * 4, 1.6 + r() * 2.5, 0, 0, 7); g.fill(); } });
+  const erdeA = new THREE.CanvasTexture((() => { const q = document.createElement('canvas'); q.width = 128; q.height = 256; const g = q.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 128, 256); g.filter = 'brightness(3)'; g.globalCompositeOperation = 'source-over'; const w = document.createElement('canvas'); w.width = 128; w.height = 256; const k = w.getContext('2d'); k.drawImage(erdeT.image, 0, 0); k.globalCompositeOperation = 'source-in'; k.fillStyle = '#fff'; k.fillRect(0, 0, 128, 256); g.filter = 'none'; g.drawImage(w, 0, 0); return q; })());
   const papierT = malen(256, 256, (g, B, H) => { const r = zufall(52), rand = (u) => 14 + 7 * Math.sin(u * 17) + 5 * Math.sin(u * 41 + 1); g.clearRect(0, 0, B, H); g.beginPath(); for (let i = 0; i <= 60; i++) g.lineTo(i / 60 * B * 0.86 + B * 0.07, rand(i / 60)); for (let i = 0; i <= 60; i++) g.lineTo(B - rand(i / 60 + 2), H * (0.07 + 0.86 * i / 60)); for (let i = 60; i >= 0; i--) g.lineTo(i / 60 * B * 0.86 + B * 0.07, H - rand(i / 60 + 4)); for (let i = 60; i >= 0; i--) g.lineTo(rand(i / 60 + 6), H * (0.07 + 0.86 * i / 60)); g.closePath(); g.fillStyle = '#f4ead0'; g.fill(); g.save(); g.clip(); for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '150,120,70' : '255,255,250'},.09)`; g.fillRect(r() * B, r() * H, 2 + r() * 14, 1); } g.restore(); g.strokeStyle = 'rgba(60,42,24,.75)'; g.lineWidth = 2.4; g.stroke(); });
   const streifen = (z0, z1, breit, m, hoch) => { const n = 12, w = 6, g = new THREE.PlaneGeometry(1, 1, w, n), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = p.getY(i) + 0.5, z = z0 + (z1 - z0) * v, x = pfadX(z) + p.getX(i) * breit * (1 + 0.1 * Math.sin(z * 3)); p.setXYZ(i, x, hoehe(x, z) + hoch, z); } const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } g.computeVertexNormals(); const q = new THREE.Mesh(g, m); q.receiveShadow = true; q.raycast = () => {}; szene.add(q); return q; };
   const luecken = [], neu = [];
   for (let i = 0; i < N; i++) {
-    const z0 = PFAD[0] + i * laenge, erde = mat({ map: erdeT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, opacity: 1 });
+    const z0 = PFAD[0] + i * laenge, erde = mat({ map: laubT, alphaMap: erdeA, color: 0xb0a392, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, opacity: 1 });
     const s = streifen(z0 - 0.12, z0 + laenge + 0.12, 1.55, erde, 0.03);
     if (i % 2) { neu.push(s); const pm = mat({ map: papierT, color: 0xa89c84, emissive: 0xfff0cc, emissiveIntensity: 0.035, emissiveMap: papierT, transparent: true, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -6 }); luecken.push(streifen(z0 - 0.05, z0 + laenge + 0.05, 1.9, pm, 0.045)); }
   }
@@ -95,6 +96,7 @@ export function waldPlaetze(hoehe, ufer, niedrig) {
   streu(['fern1', 'fern2'], 34, -34, 32, 22.5, 46, [0.85, 1.35], 2.6); streu(['fern2', 'fern1'], 8, 11, 26, 5, 22, [0.9, 1.2], 3); streu(['fern1', 'fern2'], 5, -20, -11.5, 9, 22, [0.8, 1.1], 3);
   streu('busch', 46, -20, 19, 20.9, 29, [1.1, 2.1], 1.15); streu('busch', 12, 10, 18, 4, 21, [1, 1.7], 1.4); streu('busch', 9, -17, -9.5, 8, 21, [0.9, 1.5], 1.6);
   streu('banane', 7, -10, 10, 21, 25, [0.9, 1.3], 2.6); streu('farn', 14, -9.5, 9.5, 20.6, 23, [0.9, 1.3], 1.2); streu('bluete', 2, 8.6, 10.5, 12, 19, [0.8, 1], 2); streu('gras', 46, -10, 11, 19.6, 24, [0.8, 1.5], 0.4);
+  streu('baum', 7, -19, 19, 24.5, 33, [0.85, 1.25], 4.2); streu('fernbaum', niedrig ? 10 : 26, -34, 34, 33, 47, [1, 1.5], 4); streu('fernbusch', niedrig ? 24 : 80, -30, 30, 27, 44, [1.3, 2.3], 1.7); streu('fernbusch', niedrig ? 6 : 16, 12, 26, 3, 24, [1.2, 2], 1.8); streu('winde', 16, -9.5, 10, 18.6, 21.6, [0.8, 1.3], 0.8);
   [0, 1, 2, 3, 4, 5].forEach((i) => { const z = 20.8 + i * 2.3, s = i % 2 ? 1 : -1; l.push(['farn', pfadX(z) + s * 1.55, z, 0.8 + r() * 0.4, r() * 6]); });
   return l;
 }

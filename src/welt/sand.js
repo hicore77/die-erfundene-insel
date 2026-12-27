@@ -1,7 +1,7 @@
 // Sand mit Mulden und Windrippen, eingeritzte Zeichnungen und Fußspuren, die liegen bleiben.
 import * as THREE from 'three';
 import { mat, daten, klemme, stufe, zufall, rauschen, zeit } from './grund.js';
-const { positionWorld, normalWorldGeometry, cameraViewMatrix, attribute, texture, uv, vec2, vec3, float, mix, smoothstep, sin, normalize, mx_noise_float } = THREE.TSL;
+const { positionWorld, normalWorldGeometry, cameraViewMatrix, attribute, texture, uv, vec2, vec3, float, mix, smoothstep, sin, normalize, mx_noise_float, max, cameraPosition } = THREE.TSL;
 
 // Höhenfeld (n mal n Werte) in ein Bild umrechnen: R und G Neigung, B Höhe, A Deckung
 export function reliefBild(n, m, hoehe, staerke, deckung, kachel = false) {
@@ -22,19 +22,40 @@ export function sandRelief(n) {
   }, 0.95, null, true);
 }
 
+// Wo Pflanzen stehen, liegt Laub statt Sand: ein Bild von oben, das nach dem Pflanzen gefüllt wird. R = Laub, G = Gras
+const FELD = [-32, -20, 64, 72, 256];
+export class Bewuchs {
+  constructor() { const n = FELD[4]; this.d = new Uint8Array(n * n * 4); const t = this.bild = new THREE.DataTexture(this.d, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; }
+  an(p) { return texture(this.bild, p.xz.sub(vec2(FELD[0], FELD[1])).div(vec2(FELD[2], FELD[3]))); }
+  fuelle(plaetze) {
+    const [x0, z0, b, h, n] = FELD, r = zufall(3), ra = rauschen(r, 40), weite = { strauch: 0.95, bluete: 0.9, busch: 1.25, fernbusch: 1.6, farn: 0.75, banane: 0.9, baum: 2.6, fernbaum: 2.8, winde: 0.5, gras: 0.42 };
+    for (const [was, x, z, s = 1] of plaetze) { const R = (weite[was] ?? 0.85) * s * 1.5, g = was === 'gras', X = (x - x0) / b * n, Z = (z - z0) / h * n, q = R / b * n * 1.3; for (let j = Math.max(0, Z - q | 0); j < Math.min(n, Z + q); j++) for (let i = Math.max(0, X - q | 0); i < Math.min(n, X + q); i++) { const d = Math.hypot((i - X) / n * b, (j - Z) / n * h) / R, v = klemme((1 - d) * 1.35 * (0.6 + 0.8 * ra(i / n, j / n)), 0, 1), k = (j * n + i) * 4 + (g ? 1 : 0); this.d[k] = 255 - (255 - this.d[k]) * (1 - v * (g ? 0.55 : 0.8)); } }
+    this.bild.needsUpdate = true;
+  }
+}
+
 export function andererBoden(f, n, r) { farbe = f; neigung = n; rau = r; } // damit Fußspuren auch dort zum Untergrund passen
 let farbe, neigung, rau; // gemeinsame Rechenschritte für Boden und alles, was in den Sand gedrückt ist
-export function sandStoff(sand, klippe, niedrig) {
-  const p = positionWorld, d = p.x.mul(0.55).add(p.z.mul(0.83)).add(3.2), n = mx_noise_float(p.xz.mul(0.5)), steil = float(1).sub(normalWorldGeometry.y), relief = sandRelief(niedrig ? 256 : 512);
+export function sandStoff({ sand, klippe, klippeN, laub, laubN, wiese }, bewuchs, niedrig) {
+  const p = positionWorld, d = p.x.mul(0.55).add(p.z.mul(0.83)).add(3.2), n = mx_noise_float(p.xz.mul(0.5)), g = normalWorldGeometry, steil = float(1).sub(g.y), relief = sandRelief(niedrig ? 256 : 512), fern = p.sub(cameraPosition).length();
   const a = texture(relief, p.xz.mul(0.31)), b = texture(relief, vec2(p.x.mul(0.8).add(p.z.mul(0.6)), p.z.mul(0.8).sub(p.x.mul(0.6))).mul(0.117)), nass = smoothstep(1.35, 0.15, d.add(sin(p.x.mul(0.9).add(p.z.mul(0.5))).mul(0.25)));
-  const korn = texture(sand, p.xz.mul(2.3)).r.mul(0.55).add(texture(sand, p.xz.mul(0.61)).r.mul(0.45)), fleck = texture(sand, p.xz.mul(0.07)).r.mul(0.35).add(0.8), kuhle = a.b.sub(0.5).mul(0.55).add(b.b.sub(0.5).mul(0.6)).add(0.98);
-  const s = vec3(0.45, 0.325, 0.2).mul(korn.mul(1.25).sub(0.02)).mul(fleck).mul(kuhle), g = normalWorldGeometry, gx = g.x.abs().add(0.001), gz = g.z.abs().add(0.001), kl = mix(texture(klippe, p.xy.mul(vec2(0.2, 0.22))).rgb, texture(klippe, p.zy.mul(vec2(0.2, 0.22))).rgb, smoothstep(0.3, 0.7, gx.div(gx.add(gz)))).mul(vec3(0.95, 0.82, 0.68)), erde = vec3(0.105, 0.115, 0.045).mul(korn.mul(1.4).add(0.35));
-  const gruen = smoothstep(1.95, 2.2, p.y.add(n.mul(0.6)).add(korn.sub(0.45).mul(2.2))), fels = smoothstep(0.14, 0.26, steil.add(korn.sub(0.45).mul(0.2)));
+  const korn = texture(sand, p.xz.mul(1.9)).r.mul(0.6).add(texture(sand, p.xz.mul(0.61)).r.mul(0.4)), fleck = texture(sand, p.xz.mul(0.07)).r.mul(0.35).add(0.8), kuhle = a.b.sub(0.5).mul(0.55).add(b.b.sub(0.5).mul(0.6)).add(0.98);
+  let s = vec3(0.56, 0.385, 0.215).mul(korn.mul(1.25).sub(0.02)).mul(fleck).mul(kuhle);
+  if (!niedrig) { const nah = smoothstep(9, 2.5, fern), k = texture(sand, p.zx.mul(5.3)).rgb; s = s.mul(mix(vec3(1), k.mul(1.9).sub(0.32), nah.mul(0.75))); } // einzelne Körner und Muschelsplitter aus der Nähe
+  // Fels: Foto von zwei Seiten, darüber Moos, wo Regen hinkommt
+  const gx = g.x.abs().add(0.001), gz = g.z.abs().add(0.001), seite = smoothstep(0.3, 0.7, gx.div(gx.add(gz))), u1 = p.xy.mul(vec2(0.2, 0.22)), u2 = p.zy.mul(vec2(0.2, 0.22)), roh = mix(texture(klippe, u1).rgb, texture(klippe, u2).rgb, seite), grau = roh.dot(vec3(0.3, 0.55, 0.15)); const kl = mix(vec3(grau), roh, 0.72).mul(vec3(0.84, 0.74, 0.6)).mul(korn.mul(0.5).add(0.68));
+  // Waldboden und Wiese
+  const m = bewuchs.an(p), fransen = korn.sub(0.45).mul(0.9).add(n.mul(0.25)), oben = smoothstep(2.3, 3.3, p.y.add(n.mul(0.6))), erdig = smoothstep(0.22, 0.58, max(m.r, oben.mul(0.9)).add(fransen.mul(0.5))), lb = texture(laub, p.xz.mul(0.42)).rgb, wi = texture(wiese, p.xz.mul(0.33)).rgb;
+  const grasig = smoothstep(0.25, 0.75, m.g.add(oben.mul(n.mul(0.5).add(0.55))).add(fransen.mul(0.6))), erde = mix(lb.mul(vec3(0.62, 0.6, 0.55)), wi.mul(vec3(0.5, 0.56, 0.42)), grasig.mul(0.8)).mul(m.r.mul(-0.35).add(1.05));
+  const fels = smoothstep(0.17, 0.3, steil.add(korn.sub(0.45).mul(0.2)));
   let nasserSand = s.mul(vec3(0.5, 0.5, 0.52));
   if (!niedrig) { const netz1 = texture(relief, p.xz.mul(0.35).add(vec2(zeit.mul(0.021), zeit.mul(0.013)))).b, netz2 = texture(relief, p.zx.mul(0.41).sub(vec2(zeit.mul(0.017), zeit.mul(0.024)))).b; nasserSand = nasserSand.mul(float(1).add(smoothstep(0.075, 0, netz1.sub(netz2).abs()).mul(smoothstep(0, -0.9, d)).mul(1.5))); } // Lichtnetz unter Wasser
-  farbe = mix(mix(mix(s, nasserSand, nass), erde, gruen), kl, fels); rau = mix(float(0.96), float(0.2), nass);
-  const stark = mix(float(1.05), float(0.12), nass).mul(fels.oneMinus()); neigung = a.xy.sub(0.5).add(b.xy.sub(0.5).mul(1.15)).mul(stark);
-  const m = mat({ roughness: 0.95 }); m.colorNode = farbe; m.roughnessNode = rau; m.normalNode = zurKamera(normalWorldGeometry.add(vec3(neigung.x, 0, neigung.y))); return m;
+  const moos = smoothstep(0.62, 0.36, steil).mul(smoothstep(0.35, 0.7, korn.add(n.mul(0.3)))).mul(smoothstep(0.8, 2.2, p.y));
+  farbe = mix(mix(mix(s, nasserSand, nass), erde, erdig), mix(kl, wi.mul(vec3(0.34, 0.4, 0.26)), moos.mul(0.75)), fels); rau = mix(mix(float(0.96), float(0.16), nass), float(0.9), max(erdig, fels));
+  const stark = mix(float(1.05), float(0.12), nass).mul(fels.oneMinus()).mul(erdig.mul(-0.6).add(1)); neigung = a.xy.sub(0.5).add(b.xy.sub(0.5).mul(1.15)).mul(stark);
+  let N = g.add(vec3(neigung.x, 0, neigung.y));
+  if (!niedrig) { const q = texture(laubN, p.xz.mul(0.42)).xy.sub(0.5).mul(erdig).mul(1.3).mul(fels.oneMinus()), f1 = texture(klippeN, u1).xy.sub(0.5), f2 = texture(klippeN, u2).xy.sub(0.5); N = N.add(vec3(q.x, 0, q.y.negate())).add(mix(vec3(f1.x, f1.y, 0), vec3(0, f2.y, f2.x), seite).mul(fels).mul(1.7)); }
+  const st = mat({ roughness: 0.95, envMapIntensity: 0.8 }); st.colorNode = farbe; st.roughnessNode = rau; st.normalNode = zurKamera(N); return st;
 }
 export const zurKamera = (n) => normalize(cameraViewMatrix.transformDirection(normalize(n)));
 

@@ -9,19 +9,20 @@ import { klang } from './ton.js';
 import * as karte from './karte.js';
 import { baueStrand } from './welt/strand.js';
 import { baueDorf } from './welt/dorf.js';
+import { Bild } from './bild.js';
 import { findeWeg, belegung } from './welt/wege.js';
 
 let laedt = true; // solange ein Ort aufgebaut wird, stehen Bild und Kamera still
 const bauten = { strand: baueStrand, dorf: baueDorf };
 
 const $ = (id) => document.getElementById(id), an = (e, x = true) => { e.hidden = !x; };
-const VERSION = '0.6.0', frage = new URLSearchParams(location.search), test = frage.has('test');
+const VERSION = '0.7.0', frage = new URLSearchParams(location.search), test = frage.has('test');
 const beruehrung = matchMedia('(pointer: coarse)').matches, klein = Math.min(screen.width, screen.height) < 600;
-const option = { grafik: beruehrung && klein ? 'niedrig' : 'mittel', ton: true, stimmen: 'laut', ...(speicher.lies('optionen') || {}) };
+const option = { grafik: beruehrung && klein ? 'niedrig' : navigator.gpu ? 'hoch' : 'mittel', ton: true, stimmen: 'laut', ...(speicher.lies('optionen') || {}) };
 if (['niedrig', 'mittel', 'hoch'].includes(frage.get('grafik'))) option.grafik = frage.get('grafik');
 
 const el = (t, text, f) => { const e = document.createElement(t); if (text != null) e.textContent = text; if (f) e.onclick = f; return e; };
-let R, szene, kam, welt, spiel, bereit = false, beschaeftigt = false, gewaehlt = null, redner = null, ganzeZeit = 0;
+let R, bildner, szene, kam, welt, spiel, bereit = false, beschaeftigt = false, gewaehlt = null, redner = null, ganzeZeit = 0;
 
 // ---------- Uhr: alles Warten läuft über die Spielzeit ----------
 const warten = [];
@@ -314,21 +315,25 @@ function schritt(dt) { if (laedt) return;
   ganzeZeit += dt; uhr(dt); if (!welt) return; laufe(dt); const pegel = redner ? klang.pegel() : null; for (const [n, f] of Object.entries(welt.figuren)) { f.redet += ((redner === n ? 1 : 0) - f.redet) * Math.min(1, dt * 10); f.pegel = redner === n ? pegel : null; } welt.st.redet = redner === 'fels'; welt.st.pegel = pegel;
   welt.bewege(dt); if (gang) { welt.figuren.bastian.obj.updateMatrixWorld(true); welt.figuren.bastian.schritte(tritt); } kamera(dt); if (test) { kam.updateMatrixWorld(); szene.updateMatrixWorld(); } markenZeichnen();
 }
-function groesse() { R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); }
+function groesse() { R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); bildner?.masse(); }
 // Hat die Grafikkarte aufgegeben, geht es nach einem Tipp am letzten Speicherpunkt weiter
 function neustart() { option.einfach = true; speicher.schreib('optionen', option); R.setAnimationLoop(null); an($('titel')); an($('titelknoepfe'), false); const l = $('laden'); an(l); l.replaceChildren(el('span', 'Die Grafik ist ausgestiegen. Dein Spielstand ist noch da. '), el('button', 'Weiterspielen', () => { try { sessionStorage.setItem('insel-weiter', '1'); } catch { /* egal */ } location.reload(); })); }
-let alt = 0;
+let alt = 0, stufe = 0;
+// Vor dem Vorhang ausprobieren, was die Grafikkarte schafft, und die Auflösung danach wählen. Reicht das nicht, fallen Verdeckung und Lichtstrahlen weg.
+async function einmessen() {
+  const ziel = 13; for (let i = 0; i < 3; i++) { const ms = await bildner.messe(); if (ms == null) return; if (ms <= ziel || pr <= 0.8) return; const neu = Math.max(0.8, pr * Math.max(0.6, Math.sqrt(ziel / ms))); if (neu < 1 && stufe > 1) { stufe = 1; bildner.baue(szene, stufe); await bildner.uebersetze(); pr = 1.25; } else pr = neu; groesse(); bildner.male(); }
+}
 // Baut einen Ort auf und räumt den alten weg, damit immer nur einer im Speicher liegt
 async function ladeOrt(name) {
   laedt = true; const vorher = szene, neu = new THREE.Scene(); neu.background = new THREE.Color(0x0b1230); if (vorher) welt = null; szene = neu;
   if (vorher) { vorher.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const w of Object.values(m)) if (w?.isTexture) w.dispose(); m.dispose(); } if (o.isInstancedMesh) o.dispose(); if (o.isLight) o.dispose?.(); }); vorher.environment?.dispose(); vorher.clear(); }
-  const w = await bauten[name](neu, option.grafik); w.name = name; hoeheAn = w.hoehe; w.belegt = belegung(neu, w.hoehe, [w.boden, ...(w.beweglich || []), ...Object.values(w.figuren).map((f) => f.obj)]); welt = w; kameraName = 'total'; schwenk = schwenkZ = schwung = 0; Object.assign(zoom, { z: 1, ziel: 1, neig: 0, neigZ: 0, folgt: false }); stelleHin(w.start); kamera(0, true);
+  const w = await bauten[name](neu, option.grafik); w.name = name; hoeheAn = w.hoehe; w.belegt = belegung(neu, w.hoehe, [w.boden, ...(w.beweglich || []), ...Object.values(w.figuren).map((f) => f.obj)]); welt = w; kameraName = 'total'; schwenk = schwenkZ = schwung = 0; Object.assign(zoom, { z: 1, ziel: 1, neig: 0, neigZ: 0, folgt: false }); stelleHin(w.start); bildner.baue(neu, stufe); kamera(0, true);
   // Auch das übersetzen, was erst später auftaucht, sonst stockt das Bild mitten im Spiel
-  w.allesZeigen(true); await R.compileAsync(neu, kam).catch(() => {}); R.render(neu, kam); w.allesZeigen(false); R.render(neu, kam); alt = performance.now(); bildMs = 16; laedt = false;
+  w.allesZeigen(true); await bildner.uebersetze().catch((e) => console.warn('Übersetzen', e)); bildner.male(); w.allesZeigen(false); bildner.male(); if (!test) await einmessen(); alt = performance.now(); bildMs = 16; laedt = false;
 }
 function bild(t) {
   if (laedt) return;
-  const roh = (t - alt) / 1000; alt = t; const dt = Math.min(0.05, Math.max(0, roh)); schritt(dt); R.render(szene, kam);
+  const roh = (t - alt) / 1000; alt = t; const dt = Math.min(0.05, Math.max(0, roh)); schritt(dt); bildner.male();
   if (roh > 0 && roh < 0.5) { bildMs += (roh * 1000 - bildMs) * 0.03; knapp = bildMs > 34 ? knapp + roh : 0; if (knapp > 3 && pr > 0.75) { pr = Math.max(0.75, pr * 0.82); knapp = 0; bildMs = 16; groesse(); } } // zu langsam: Auflösung senken
 }
 
@@ -336,15 +341,15 @@ async function los() {
   await document.fonts?.load('italic 20px "IM Fell"').catch(() => {}); await document.fonts?.load('20px "IM Fell"').catch(() => {});
   if (speicher.lies('heikel')) { option.einfach = true; speicher.weg('heikel'); speicher.schreib('optionen', option); }
   const einfach = frage.has('webgl') || !!option.einfach; if (option.einfach) document.querySelector('.fuss').textContent += ', einfacher Grafikweg nach einem Aussetzer';
-  R = new THREE.WebGPURenderer({ canvas: $('bild'), antialias: option.grafik !== 'niedrig', forceWebGL: einfach }); await R.init();
-  R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.12; R.shadowMap.enabled = option.grafik !== 'niedrig'; R.shadowMap.type = THREE.PCFShadowMap;
-  kam = new THREE.PerspectiveCamera(40, 1, 0.1, 400); pr = test ? 1 : Math.min(devicePixelRatio || 1, { niedrig: 1.25, mittel: 1.6, hoch: 2.25 }[option.grafik]); groesse(); addEventListener('resize', () => { groesse(); if (!laedt) kamera(0, true); });
+  R = new THREE.WebGPURenderer({ canvas: $('bild'), antialias: false, forceWebGL: einfach }); await R.init();
+  R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.22; R.shadowMap.enabled = option.grafik !== 'niedrig'; R.shadowMap.type = THREE.PCFShadowMap;
+  kam = new THREE.PerspectiveCamera(40, 1, 0.1, 400); pr = test ? 1 : Math.min(devicePixelRatio || 1, { niedrig: 1.25, mittel: 1.5, hoch: 1.75 }[option.grafik]); stufe = { niedrig: 0, mittel: 1, hoch: 2 }[option.grafik]; bildner = new Bild(R, kam); groesse(); addEventListener('resize', () => { groesse(); if (!laedt) kamera(0, true); });
   spiel = new Spiel(daten, buehne, speicher.lies('logbuch')); klang.schalte(option.ton); await ladeOrt(speicher.lies('auto')?.wo || daten.erster); bereit = true;
   document.querySelector('.fuss').textContent = `Testversion ${VERSION}, Grafik über ${R.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL'}`;
   const verloren = R.onDeviceLost; R.onDeviceLost = (i) => { verloren.call(R, i); if (i.reason !== 'destroyed') neustart(); };
   let auto = speicher.lies('auto'); if (auto?.fertig) auto = null; let direkt = false; try { direkt = sessionStorage.getItem('insel-weiter'); sessionStorage.removeItem('insel-weiter'); } catch { /* egal */ }
   const k = $('titelknoepfe'); if (auto) k.append(el('button', 'Weiterspielen', () => start(auto))); k.append(el('button', 'Neues Spiel', () => start(null))); an($('laden'), false); an(k); if (direkt && auto) start(auto);
   if (!test) R.setAnimationLoop(bild);
-  window.__spiel = { VERSION, get stimmen() { return gesprochen; }, get pegel() { return klang.pegel(); }, schritt, male: () => R.render(szene, kam), ort: bildort, treffer, get zustand() { return spiel.z; }, get logbuch() { return spiel.logbuch; }, get beschaeftigt() { return beschaeftigt; }, info: () => ({ webgpu: !!R.backend.isWebGPUBackend, dreiecke: R.info.render.triangles, aufrufe: R.info.render.drawCalls, baum: welt.dreieckeBaum, ms: bildMs, pr }), bastian: () => welt.figuren.bastian.obj.position.toArray(), klecks: karte.klecksOrt, pfadPunkte: karte.pfadPunkte, get laedt() { return laedt; }, get blick() { return kw.a; }, get gedreht() { return schwenkZ; }, dreh: (w) => { zurueck = false; schwenkZ = w; }, kam, get welt() { return welt; }, zoom };
+  window.__spiel = { VERSION, R, get bildner() { return bildner; }, get stimmen() { return gesprochen; }, get pegel() { return klang.pegel(); }, schritt, male: () => bildner.male(), ort: bildort, treffer, get zustand() { return spiel.z; }, get logbuch() { return spiel.logbuch; }, get beschaeftigt() { return beschaeftigt; }, info: () => ({ webgpu: !!R.backend.isWebGPUBackend, dreiecke: R.info.render.triangles, aufrufe: R.info.render.drawCalls, baum: welt.dreieckeBaum, ms: bildMs, pr, stufe }), bastian: () => welt.figuren.bastian.obj.position.toArray(), klecks: karte.klecksOrt, pfadPunkte: karte.pfadPunkte, get laedt() { return laedt; }, get blick() { return kw.a; }, get gedreht() { return schwenkZ; }, dreh: (w) => { zurueck = false; schwenkZ = w; }, kam, get welt() { return welt; }, zoom };
 }
 los().catch((e) => { console.error(e); fehler(e); });
