@@ -44,17 +44,17 @@ export class Spiel {
       else if (art === 'merke') this.antwortGewaehlt = a;
       else if (art === 'gespraech') await this.gespraech(a);
       else if (art === 'karte') await this.b.karte(a);
-      else if (art === 'ort') { if (z.wo === this.d.erster) this.verbuche(); await this.b.ort(a, z.merker.route); z.wo = a; z.dinge = z.dinge.filter((x) => !x.startsWith('f-')); await this.b.angekommen?.(z.merker.route); await this.vorspann(); }
+      else if (art === 'ort') { if (z.wo === this.d.erster) this.verbuche(); const her = w || z.merker.route; await this.b.ort(a, her); z.wo = a; z.dinge = z.dinge.filter((x) => !x.startsWith('f-')); await this.b.angekommen?.(her); await this.vorspann(); }
       else if (art === 'ende') { this.schliesseAb(); await this.b.ende(); }
       else if (art === 'gag' || art === 'szene' || art === 'kamera' || art === 'klang' || art === 'pause') await this.b[art](a);
       else throw new Error('Unbekannter Befehl: ' + art);
     }
   }
 
-  // Ennos Logbuch: Der Strand zählt, sobald man ihn verlässt, das Dorf am Ende
+  // Ennos Logbuch: Der Strand zählt, sobald man ihn verlässt, Dorf und See am Ende
   notiere(k) { const l = this.logbuch; if (!l.gesehen.includes(k)) l.gesehen.push(k); }
   verbuche() { const l = this.logbuch, a = this.z.merker.route === 'umweg' ? 'umweg' : this.z.merker.antwort; this.notiere(a); l.zuletzt = a; l.partien++; }
-  schliesseAb() { this.notiere(this.z.merker.tuer); this.z.fertig = true; this.b.geaendert(); }
+  schliesseAb() { for (const k of ['tuer', 'see']) if (this.z.merker[k]) this.notiere(this.z.merker[k]); this.z.fertig = true; this.b.geaendert(); }
 
   // Anfang eines Ortes, nur beim ersten Betreten
   async vorspann() { const z = this.z; if (z.besucht.includes(z.wo)) return; z.besucht.push(z.wo); const r = this.erste(this.ort.start); if (r) await this.tue(r.tue); this.b.geaendert(); }

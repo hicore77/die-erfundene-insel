@@ -50,12 +50,12 @@ const nur = process.argv[2], strand = daten.orte.strand, dorf = daten.orte.dorf;
 if (nur === undefined) { const c = await Promise.all(['leer', 'ohneki', ...Object.keys(strand.verlaeufe)].map((n) => new Promise((ok) => spawn(process.execPath, [process.argv[1], n], { stdio: 'inherit' }).on('exit', ok)))); process.exit(c.some(Boolean) || fehler ? 1 : 0); }
 
 // Alle erreichbaren Stände ab den Anfängen; fertig(z) sagt, wo die Suche ankommt. Liefert Zahl, Sackgassen und Ziele.
-async function suche(anfaenge, fertig, logbuch) {
+async function suche(anfaenge, fertig, logbuch, ohneFragen) { // ohneFragen: einmalige Fragen ohne Folgen zählen nicht als eigener Stand
   const alle = new Map(anfaenge.map((z) => [key(z), z])), vor = new Map(), offen = [...alle.values()], ziele = new Map();
   while (offen.length) {
     const z = offen.pop(), kz = key(z); if (fertig(z)) { ziele.set(kz, z); continue; }
     spiel.logbuch = JSON.parse(logbuch);
-    for (const n of await folgen(z)) { const k = key(n); if (k === kz) continue; if (!vor.has(k)) vor.set(k, new Set()); vor.get(k).add(kz); if (!alle.has(k)) { alle.set(k, n); offen.push(n); } }
+    for (const n of await folgen(z)) { if (ohneFragen) n.gefragt = []; const k = key(n); if (k === kz) continue; if (!vor.has(k)) vor.set(k, new Set()); vor.get(k).add(kz); if (!alle.has(k)) { alle.set(k, n); offen.push(n); } }
   }
   const gut = new Set(ziele.keys()), st = [...gut]; while (st.length) for (const p of vor.get(st.pop()) || []) if (!gut.has(p)) { gut.add(p); st.push(p); }
   return { zahl: alle.size, sack: alle.size - gut.size, ziele: [...ziele.values()], vor };
@@ -79,11 +79,19 @@ if (nur === 'leer') {
     console.log(`Weißer Fleck „${v.name}“: ${an.length} Arten anzukommen, ${f.zahl} Spielstände, ${f.sack} Sackgassen`); if (!an.length || f.sack || !f.ziele.some((z) => z.merker.fleckOffen) || !f.ziele.some((z) => !z.merker.fleckOffen) || f.ziele.some((z) => z.wo !== 'dorf' || z.dinge.some((x) => x.startsWith('f-')))) { console.error('FEHLER im Umweg'); fehler++; } ausFleck.push(...f.ziele);
   }
   const an = kurz([...s1.ziele.filter((z) => z.wo === 'dorf'), ...ausFleck].map((z) => ({ ...z, fleck: undefined })), kennt);
-  const s2 = await suche([...an.values()], (z) => z.fertig, lb), arten = new Set(s2.ziele.map((z) => z.merker.route + '/' + z.merker.tuer));
+  const s2 = await suche([...an.values()], (z) => z.wo === 'see', lb), arten = new Set(s2.ziele.map((z) => z.merker.route + '/' + z.merker.tuer));
   console.log(`Dorf: ${an.size} Arten anzukommen, ${s2.zahl} Spielstände, ${s2.sack} Sackgassen, Ausgänge: ${[...arten].sort().join(', ')}`);
   if (s2.sack || arten.size !== 2 * Object.keys(dorf.verlaeufe).length) fehler++;
   // In jedem Stand, der noch nicht fertig ist, gibt es eine passende Hilfe
-  for (const [k] of s2.vor) { const [merker, dinge, gefragt, wo, fertig] = JSON.parse(k); if (fertig) continue; spiel.lade({ merker, dinge, gefragt, wo, fertig, hilfe: {} }); if (!spiel.hilfe(false).stufen.length) fehler++; }
+  const hilfeDa = (s) => { for (const [k] of s.vor) { const [merker, dinge, gefragt, wo, fertig] = JSON.parse(k); if (fertig || wo === 'fleck') continue; spiel.lade({ merker, dinge, gefragt, wo, fertig, hilfe: {} }); if (!spiel.hilfe(false).stufen.length) fehler++; } }; hilfeDa(s2);
+
+  // Kaffeesee mit Rückweg ins Dorf: von jeder Ankunft und mit jeder Mischung nützlicher Dinge führen alle drei Antworten zu Griet
+  const wichtig = ['zwieback', 'brot', 'kohle'], amSee = new Map(); for (const z of s2.ziele) { const d = z.dinge.filter((x) => wichtig.includes(x)).sort().join('+'); for (const k of [d, z.merker.route + z.merker.tuer]) if (!amSee.has(k)) amSee.set(k, { ...z, gefragt: [], dinge: z.dinge.filter((x) => !/holz/.test(x)) }); }
+  const s3 = await suche([...amSee.values()], (z) => z.fertig, lb, true), ende3 = new Set(s3.ziele.map((z) => z.merker.see));
+  console.log(`Kaffeesee mit Rückweg: ${amSee.size} Arten anzukommen, ${s3.zahl} Spielstände, ${s3.sack} Sackgassen, Lösungen: ${[...ende3].sort().join(', ')}`);
+  if (s3.sack || ende3.size !== Object.keys(daten.orte.see.verlaeufe).length || s3.ziele.some((z) => !z.merker.seeFrei || !z.dinge.includes('seil'))) { console.error('FEHLER am Kaffeesee'); fehler++; } hilfeDa(s3);
+  // Die Abkürzung vom Titelbild muss genauso lösbar sein
+  const p = daten.orte.see.probe; spiel.neu(); spiel.lade({ ...spiel.sichere(), ...p, merker: { ...daten.anfangszustand, ...p.merker } }); const s4 = await suche([spiel.sichere()], (z) => z.fertig, lb, true); if (s4.sack || !s4.ziele.length) { console.error('FEHLER: Probe am Kaffeesee'); fehler++; }
 }
 console.log(`${texte.size} verschiedene Sätze gesprochen`);
 if (fehler) { console.error('FEHLER in den Rätseldaten'); process.exit(1); }

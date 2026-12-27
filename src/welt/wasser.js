@@ -91,3 +91,30 @@ export function baueMeer(szene, guete, mond, lampen) {
   mm.opacityNode = clamp(smoothstep(0.0, 1.5, tiefe).mul(0.8).add(0.16).add(F).add(glanz.x).add(lampe.x), 0, 1).mul(smoothstep(0.0, 0.02, tiefe)).max(schaum.mul(0.93)).max(dunst);
   const meer = new THREE.Mesh(geo, mm); meer.raycast = () => {}; meer.renderOrder = 1; meer.frustumCulled = false; szene.add(meer);
 }
+
+// ---------- Kurz vor Sonnenaufgang: warmer Himmel für den Kaffeesee ----------
+const RAND = vec3(0.86, 0.42, 0.24), MITTE = vec3(0.3, 0.2, 0.36), OBEN = vec3(0.035, 0.07, 0.19);
+const morgenluft = (hoch, nah) => mix(mix(RAND, MITTE, smoothstep(0.0, 0.26, hoch)), OBEN, smoothstep(0.16, 0.85, hoch)).add(vec3(1.0, 0.5, 0.2).mul(pow(nah, 9).mul(0.5).add(pow(nah, 90).mul(1.3)))).mul(mix(float(0.72), float(1), nah));
+export function baueMorgen(szene, sonne, niedrig, ab = 14, dichte = 0.014) {
+  bilder(niedrig); const s = vec3(...sonne.clone().normalize().toArray()), hm = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false }), d = normalize(positionLocal), hoch = max(d.y, 0), nah = max(dot(d, s), 0);
+  const u = d.xz.div(hoch.add(0.14)).mul(vec2(0.034, 0.062)).add(vec2(zeit.mul(0.0004), zeit.mul(0.00015))), n = texture(schaumT, u).g.mul(0.6).add(texture(schaumT, u.mul(3.3).add(0.21)).g.mul(0.28)).add(texture(schaumT, u.mul(10.1)).g.mul(0.12)), dicht = smoothstep(0.47, 0.68, n).mul(smoothstep(0.02, 0.14, hoch)), saum = smoothstep(0.42, 0.55, n).mul(smoothstep(0.7, 0.52, n));
+  const wolke = mix(vec3(0.17, 0.1, 0.19), vec3(0.62, 0.3, 0.27), smoothstep(0.66, 0.5, n)).add(vec3(1.3, 0.62, 0.3).mul(saum).mul(pow(nah, 2).mul(0.8).add(0.12)));
+  const stern = smoothstep(0.985, 1, texture(schaumT, d.xz.div(hoch.add(0.5)).mul(2.3)).b).mul(smoothstep(0.45, 0.9, hoch)).mul(0.5); hm.colorNode = mix(morgenluft(hoch, nah).add(stern), wolke, dicht.mul(0.8));
+  const h = new THREE.Mesh(new THREE.SphereGeometry(190, 40, 24), hm); h.renderOrder = -3; h.raycast = () => {}; szene.add(h);
+  const weg = positionWorld.sub(cameraPosition), l = weg.length(), licht = max(dot(weg.div(l), s), 0), tief = exp(max(positionWorld.y, 0).mul(-0.11));
+  szene.fogNode = fog(mix(vec3(0.3, 0.21, 0.29), vec3(0.95, 0.5, 0.29), pow(licht, 3)), float(1).sub(exp(max(l.sub(ab), 0).mul(-dichte).mul(tief.mul(0.8).add(0.2)))));
+  const um = malen(256, 128, (g) => { const v = g.createLinearGradient(0, 0, 0, 128); v.addColorStop(0, '#3c4a7a'); v.addColorStop(0.3, '#7d6a90'); v.addColorStop(0.46, '#d99a78'); v.addColorStop(0.5, '#eeb184'); v.addColorStop(0.52, '#4a3527'); v.addColorStop(1, '#241810'); g.fillStyle = v; g.fillRect(0, 0, 256, 128); const w = sonne.clone().normalize(), x = (Math.atan2(w.z, w.x) / 6.2832 + 0.5) * 256, y = Math.acos(w.y) / Math.PI * 128, q = g.createRadialGradient(x, y, 1, x, y, 40); q.addColorStop(0, '#fff4d8'); q.addColorStop(0.2, 'rgba(255,205,140,.85)'); q.addColorStop(1, 'rgba(255,160,90,0)'); g.fillStyle = q; g.fillRect(0, 0, 256, 128); });
+  um.mapping = THREE.EquirectangularReflectionMapping; szene.environment = um; szene.environmentIntensity = 0.8;
+}
+
+// Runder, stiller See in einer Tasse von Landschaft. farbe: Körper, saum: am Rand durchscheinend, creme: Farbe und Menge des Schaums
+export function baueRundsee(szene, guete, sonne, [cx, cz], R, y, farbe, saum, creme, menge) {
+  bilder(guete === 'niedrig'); const s = vec3(...sonne.clone().normalize().toArray()), m = new THREE.MeshBasicNodeMaterial(), p = positionWorld, q = p.xz.sub(vec2(cx, cz)), r = q.length(), t = zeit, weg = p.sub(cameraPosition), fern = weg.length(), blick = weg.div(fern), rand = smoothstep(R * 0.55, R + 0.1, r);
+  const kr = (k, vx, vy) => texture(kraeuselT, p.xz.mul(k).add(vec2(t.mul(vx), t.mul(vy)))).xy.sub(0.5), w = kr(0.09, 0.006, -0.009).add(kr(0.23, -0.011, -0.008).mul(0.7)).add(kr(0.6, 0.012, 0.017).mul(smoothstep(30, 6, fern).mul(0.4))).mul(0.16), N = normalize(vec3(w.x.negate(), 1, w.y.negate())), S = reflect(blick, N), sy = max(S.y, 0.02), nm = max(dot(normalize(vec3(S.x, sy, S.z)), s), 0), F = float(0.02).add(pow(clamp(dot(blick.negate(), N), 0, 1).oneMinus(), 5).mul(0.55));
+  let spiegel = morgenluft(sy, nm); if (guete === 'hoch') { const sp = reflector({ resolutionScale: 0.5 }); sp.target.rotateX(-Math.PI / 2); sp.target.position.y = y; szene.add(sp.target); sp.uvNode = sp.uvNode.add(N.xz.mul(vec2(0.12, 0.2))); spiegel = mix(spiegel, sp.rgb, 0.8); } spiegel = spiegel.mul(vec3(0.92, 0.72, 0.58));
+  // Schaumspirale: Das Muster dreht sich innen schneller als außen, wie nach dem Umrühren
+  const a = r.mul(-0.42).add(t.mul(0.018)), c = cos(a), z = sin(a), v = vec2(q.x.mul(c).sub(q.y.mul(z)), q.x.mul(z).add(q.y.mul(c))), n1 = texture(schaumT, v.mul(vec2(0.045, 0.06))).g, n2 = texture(schaumT, v.mul(0.16)).g, fein = texture(schaumT, v.mul(0.5)).r, blasen = texture(schaumT, p.xz.mul(1.3)).b;
+  const arm = sin(THREE.TSL.atan(v.y, v.x).mul(2).add(r.mul(0.9)).add(n1.mul(9))).mul(0.5).add(0.5), spirale = smoothstep(0.68, 1.02, arm.mul(0.55).add(n2.mul(0.7))).mul(smoothstep(0.5, 2.5, r)), kranz = smoothstep(R - 0.42, R - 0.08, r.add(n2.sub(0.5).mul(0.9))), crema = clamp(spirale.mul(0.8).add(kranz.mul(0.85)), 0, 1).mul(menge).mul(fein.mul(0.35).add(0.72)).mul(blasen.mul(0.4).add(0.75));
+  const glanz = vec3(1, 0.72, 0.42).mul(pow(nm, 900).mul(9).add(pow(nm, 120).mul(0.7))), koerper = mix(farbe, saum, rand.mul(rand).mul(0.85)).add(creme.mul(n1.mul(0.035)));
+  m.colorNode = mix(koerper.mul(F.oneMinus()).add(spiegel.mul(F)).add(glanz), creme.mul(blasen.mul(0.3).add(0.72)), crema); const o = new THREE.Mesh(new THREE.CircleGeometry(R + 0.55, 72).rotateX(-Math.PI / 2), m); o.position.set(cx, y, cz); o.raycast = () => {}; szene.add(o); return o;
+}
