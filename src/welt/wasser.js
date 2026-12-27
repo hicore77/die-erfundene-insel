@@ -34,6 +34,13 @@ export function baueHimmel(szene, mond, niedrig) {
   um.mapping = THREE.EquirectangularReflectionMapping; szene.environment = um; szene.environmentIntensity = 0.75;
 }
 
+export function baueMond(szene, mond) {
+  const mondBild = malen(512, 512, (g) => { const v = g.createRadialGradient(256, 256, 70, 256, 256, 256); v.addColorStop(0, 'rgba(255,240,200,.55)'); v.addColorStop(0.35, 'rgba(210,220,255,.16)'); v.addColorStop(1, 'rgba(180,200,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 512, 512); g.fillStyle = '#fff3cf'; g.beginPath(); g.arc(256, 256, 84, 0, 7); g.fill(); g.save(); g.beginPath(); g.arc(256, 256, 84, 0, 7); g.clip(); const r = zufall(21); // Mondmeere, Krater, dunkler Rand
+    [[228, 226, 34], [262, 212, 24], [286, 236, 22], [214, 262, 26], [240, 284, 20], [292, 268, 13], [205, 236, 20]].forEach(([x, y, q]) => { for (let i = 0; i < 14; i++) { const X = x + (r() - 0.5) * q, Y = y + (r() - 0.5) * q, Q = q * (0.4 + r() * 0.6), v2 = g.createRadialGradient(X, Y, 1, X, Y, Q); v2.addColorStop(0, 'rgba(120,118,125,.13)'); v2.addColorStop(1, 'rgba(120,118,125,0)'); g.fillStyle = v2; g.fillRect(0, 0, 512, 512); } });
+    for (let i = 0; i < 90; i++) { const x = 172 + r() * 168, y = 172 + r() * 168, q = 1 + r() * r() * 6; g.fillStyle = `rgba(150,145,140,${0.1 + r() * 0.2})`; g.beginPath(); g.arc(x, y, q, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,245,.3)'; g.beginPath(); g.arc(x, y, q, 2.4, 5); g.stroke(); } const rd = g.createRadialGradient(256, 256, 50, 256, 256, 85); rd.addColorStop(0, 'rgba(90,90,110,0)'); rd.addColorStop(1, 'rgba(90,95,120,.4)'); g.fillStyle = rd; g.fillRect(0, 0, 512, 512); g.restore(); });
+  const mondN = new THREE.Sprite(new THREE.SpriteMaterial({ map: mondBild, fog: false, depthWrite: false })); mondN.position.copy(mond).normalize().multiplyScalar(150); mondN.scale.setScalar(37); mondN.renderOrder = -2; szene.add(mondN);
+}
+
 // d = Abstand zum Ufer in Metern (> 0 Land), a = entlang der Küste
 const ufer = (p) => p.x.mul(0.55).add(p.y.mul(0.83)).add(3.2), laengs = (p) => p.x.mul(0.83).sub(p.y.mul(0.55));
 const grund = (d) => mix(max(d.mul(0.22), -2.4), d.mul(0.075), smoothstep(-0.02, 0.02, d));

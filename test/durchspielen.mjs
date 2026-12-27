@@ -1,20 +1,21 @@
-// Spielt alle vier Verläufe im echten Browser mit Klicks (PC) und Berührungen (iPad, Handy) von Anfang bis Ende durch.
-// Die Bildschleife steht still, der Test stellt die Spieluhr. Aufruf: node test/durchspielen.mjs [pc|ipad|handy|handyquer] [--bilder]
+// Spielt alle vier Wege vom Strand ins Dorf und dort alle drei Erklärungen für das Haus ohne Tür im echten Browser mit Klicks (PC) und Berührungen (iPad, Handy) von Anfang bis Ende durch.
+// Die Bildschleife steht still, der Test stellt die Spieluhr. Aufruf: node test/durchspielen.mjs [pc|ipad|handy|handyquer] [1|2|3|4] [--bilder]
+// Die vier Durchgänge laufen unabhängig voneinander; bis zu vier gleichzeitig
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import { starte } from '../werkzeug/server.mjs';
 
 const geraete = { pc: { w: 1280, h: 800, g: 'mittel' }, ipad: { w: 820, h: 1180, touch: true, g: 'mittel' }, handy: { w: 390, h: 844, touch: true, g: 'niedrig' }, handyquer: { w: 844, h: 390, touch: true, g: 'niedrig' } };
-const wunsch = process.argv.slice(2).filter((a) => geraete[a]), bilder = process.argv.includes('--bilder');
+const wunsch = process.argv.slice(2).filter((a) => geraete[a]), teile = process.argv.slice(2).filter((a) => /^[1-4]$/.test(a)).map(Number), bilder = process.argv.includes('--bilder');
 const programm = [process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => p && fs.existsSync(p));
 const server = await starte(0), adresse = `http://localhost:${server.address().port}/?test&webgl`;
 const browser = await chromium.launch({ executablePath: programm, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 if (bilder) fs.mkdirSync('test/bilder', { recursive: true });
 
-async function spiele(name) {
+async function spiele(name, teil) {
   const g = geraete[name], k = await browser.newContext({ viewport: { width: g.w, height: g.h }, hasTouch: !!g.touch, isMobile: !!g.touch }), p = await k.newPage(), fehler = [];
   p.on('pageerror', (e) => fehler.push(e.message)); p.on('console', (m) => m.type() === 'error' && fehler.push(m.text())); p.on('response', (r) => r.status() >= 400 && fehler.push(r.status() + ' ' + r.url()));
-  const pruefe = (x, t) => { if (!x) throw new Error(`${name}: ${t}`); };
+  const pruefe = (x, t) => { if (!x) throw new Error(`${name} ${teil}: ${t}`); };
   const uhr = (s = 1) => p.evaluate((n) => { for (let i = 0; i < n; i++) __spiel.schritt(0.05); }, Math.round(s * 20)).then(() => p.evaluate(() => new Promise((r) => setTimeout(r, 0))));
   const tippe = (x, y) => (g.touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y));
   const druecke = async (s) => { const e = typeof s === 'string' ? p.locator(s) : s; if (g.touch) await e.tap({ timeout: 30000 }); else await e.click({ timeout: 30000 }); };
@@ -24,7 +25,7 @@ async function spiele(name) {
 
   // Gespräche mit Klicks weiterblättern, Antworten nach Wortlaut wählen
   async function bisRuhe(antworten = [], beiText) {
-    for (let i = 0; i < 400; i++) {
+    for (let i = 0; i < 600; i++) {
       await uhr(0.25);
       if (await sichtbar('#wahl')) { const a = antworten.shift(); pruefe(a, 'unerwartete Auswahl: ' + await p.textContent('#wahl')); await imBild('#wahl'); if (beiText) await beiText('wahl'); await druecke(p.locator('#wahl button', { hasText: a })); continue; }
       if (await sichtbar('#rede')) { await imBild('#rede'); if (beiText) await beiText(await p.textContent('#rede p')); await druecke('#rede'); continue; }
@@ -37,7 +38,7 @@ async function spiele(name) {
   // sucht einen Bildpunkt, an dem das Ding wirklich anklickbar ist; schwenkt notfalls durch Wischen
   async function finde(id) {
     for (const neben of [null, 0, 0.18, -0.18, 0.35, -0.35]) {
-      if (neben !== null) await wische(neben + await p.evaluate((d) => { const z = __spiel.welt.ziele[d], o = z.netz.position.clone(), k = __spiel.kam.position; if (d === 'meer') o.set(-26, 4, -78); else z.netz.getWorldPosition(o); const w = Math.atan2(o.x - k.x, k.z - o.z) - __spiel.blick; return Math.atan2(Math.sin(w), Math.cos(w)); }, id));
+      if (neben !== null) await wische(neben + await p.evaluate((d) => { const z = __spiel.welt.ziele[d], o = z.netz.position.clone(), k = __spiel.kam.position; if (z.marke) o.set(...z.marke); else z.netz.getWorldPosition(o); const w = Math.atan2(o.x - k.x, k.z - o.z) - __spiel.blick; return Math.atan2(Math.sin(w), Math.cos(w)); }, id));
       const o = await p.evaluate((d) => { const m = __spiel.ort(d); let best = null; for (let y = 75; y < innerHeight - 95; y += 9) for (let x = 12; x < innerWidth - 10; x += 9) if (__spiel.treffer(x, y) === d && document.elementFromPoint(x, y)?.id === 'bild') { const q = Math.hypot(x - m.x, y - m.y); if (!best || q < best.q) best = { x, y, q }; } return best; }, id);
       if (o) return o;
     }
@@ -52,12 +53,27 @@ async function spiele(name) {
   }
   const dinge = () => p.evaluate(() => __spiel.zustand.dinge.join());
   const merker = () => p.evaluate(() => __spiel.zustand.merker);
+  // Der neue Ort wird hinter dem Vorhang aufgebaut, das dauert ohne Grafikkarte etwas
   async function insDorf(antwort, zahl, weg = 'weg') {
-    pruefe((await merker())[weg + 'Frei'], 'Weg ist nicht frei'); await mach(weg, 1); await uhr(1); await bild('ende-' + antwort); pruefe(await sichtbar('#ende'), 'kein Ende');
-    const l = await p.evaluate(() => __spiel.logbuch); pruefe(l.zuletzt === antwort && l.gesehen.length === zahl, 'Logbuch falsch ' + JSON.stringify(l));
+    pruefe((await merker())[weg + 'Frei'], 'Weg ist nicht frei'); const o = await finde(weg); await tippe(o.x, o.y); await druecke(p.locator('#blase button').nth(1));
+    for (let i = 0; i < 60 && !(await sichtbar('#vorhang')); i++) await uhr(0.25); pruefe(await sichtbar('#vorhang'), 'kein Vorhang'); await uhr(1); await bild('vorhang-' + antwort);
+    await p.waitForFunction(() => { for (let i = 0; i < 4; i++) __spiel.schritt(0.05); return __spiel.welt?.name === 'dorf' && !__spiel.laedt && document.getElementById('vorhang').hidden; }, null, { timeout: 90000, polling: 60 });
+    await uhr(1.5); await bild('ankunft-' + antwort); await bisRuhe(); await uhr(2.5); await bild('dorf-' + antwort);
+    const l = await p.evaluate(() => __spiel.logbuch); pruefe(l.zuletzt === antwort && l.gesehen.filter((k) => ['denkmal', 'koffer', 'klecks', 'umweg'].includes(k)).length === zahl, 'Logbuch falsch ' + JSON.stringify(l)); pruefe((await merker()).route === weg.replace('pfad', 'umweg'), 'falsche Ankunft');
   }
+  // Seile holen und zum Wegweiser: Ende der Testversion
+  async function zuGriet(tuer) {
+    pruefe((await merker()).tuerOffen, 'Tür fehlt: ' + tuer); await uhr(2.5); await bild('tuer-' + tuer); await mach('vorrat', 1); pruefe((await dinge()).includes('seil'), 'Seile fehlen'); await mach('griet', 1); await uhr(1); await bild('ende-' + tuer); pruefe(await sichtbar('#ende'), 'kein Ende'); await imBild('#ende .papier'); pruefe((await p.evaluate(() => __spiel.logbuch.gesehen)).includes(tuer), 'Logbuch kennt die Tür nicht');
+  }
+  // Ein neues Spiel beginnt wieder am Strand
+  const vonVorn = async () => { await druecke(await sichtbar('#ende') ? '#ende button' : '#titelknoepfe button'); await p.waitForFunction(() => { __spiel.schritt(0.05); return __spiel.welt?.name === 'strand' && !__spiel.laedt && document.getElementById('vorhang').hidden; }, null, { timeout: 90000, polling: 60 }); await bisRuhe(); };
+  const ziehe = async (punkte, n = 2) => { const r = await p.locator('#kartenbild').boundingBox(), q = r.width / 1200; await p.mouse.move(r.x + punkte[0][0] * q, r.y + punkte[0][1] * q); await p.mouse.down(); for (const [x, y] of punkte) await p.mouse.move(r.x + x * q, r.y + y * q, { steps: n }); };
+  const zeichneTuer = async () => { await uhr(0.3); pruefe(await sichtbar('#kartenblick'), 'Karte öffnet nicht'); const l = await p.evaluate(() => __spiel.pfadPunkte()); await ziehe(l.slice(0, 22)); await bild('karte-tuer'); await p.mouse.up(); await ziehe(l.slice(20)); await p.mouse.up(); await uhr(1); await bisRuhe(); };
 
-  await p.goto(`${adresse}&grafik=${g.g}`); await p.waitForFunction(() => window.__spiel, null, { timeout: 90000 }); await bild('titel');
+  // Durchgang 2 bis 4 beginnen mit dem Logbuch, das die Durchgänge davor hinterlassen hätten
+  await p.addInitScript((l) => { if (l.length && !localStorage.getItem('insel-logbuch')) localStorage.setItem('insel-logbuch', JSON.stringify({ gesehen: l, partien: l.length, zuletzt: l.at(-1) })); }, ['denkmal', 'koffer', 'klecks'].slice(0, teil - 1));
+  await p.goto(`${adresse}&grafik=${g.g}`); await p.waitForFunction(() => window.__spiel, null, { timeout: 90000 }); 
+  if (teil === 1) { await bild('titel');
   await druecke('#titelknoepfe button'); await uhr(1); await p.waitForFunction(() => __spiel.pegel > 0.02, null, { timeout: 20000 }).catch(() => pruefe(false, 'keine Stimme zu hören')); await bisRuhe(); await uhr(2); await bild('strand');
   await druecke('#k-zeigen'); await uhr(0.2); await bild('zeigen'); pruefe(await p.locator('#marken i').count() >= 4, 'Zeigen zeigt zu wenig');
   await druecke('#k-hilfe'); await druecke(p.locator('#notiz button', { hasText: 'Deutlicher' })); await imBild('#notiz'); await bild('hilfe'); await druecke(p.locator('#notiz button', { hasText: 'Danke' }));
@@ -69,7 +85,7 @@ async function spiele(name) {
   // Einmal ringsum: Der Blick lässt sich beliebig weit drehen, die Kompassrose bringt ihn zurück
   await wische(-2); await wische(-2); await wische(-2); await wische(-2); pruefe(Math.abs(await p.evaluate(() => __spiel.gedreht)) > 6.3, 'Rundumblick geht nicht ganz herum'); await imBild('#k-kompass'); await druecke('#k-kompass'); await uhr(3); pruefe(Math.abs(await p.evaluate(() => __spiel.blick)) < 0.12, 'Kompass bringt den Blick nicht zurück');
   // Späße: ansprechbar und ohne Wirkung auf den Spielstand
-  const vorSpass = JSON.stringify([await merker(), await dinge()]); for (const s of ['krabbe', 'liege', 'flasche', 'berg']) { await mach(s, 1); if (s === 'krabbe') await mach(s, 1); await bild(s); } pruefe(JSON.stringify([await merker(), await dinge()]) === vorSpass, 'Spaß verändert den Spielstand'); await druecke('#k-kompass'); await uhr(3);
+  const vorSpass = JSON.stringify([await merker(), await dinge()]); for (const s of ['krabbe', 'liege', 'flasche']) { await mach(s, 1); if (s === 'krabbe') await mach(s, 1); await bild(s); } pruefe(JSON.stringify([await merker(), await dinge()]) === vorSpass, 'Spaß verändert den Spielstand'); await druecke('#k-kompass'); await uhr(3);
 
   // 1. Naturdenkmal
   let einmal = 0;
@@ -80,35 +96,55 @@ async function spiele(name) {
   await druecke('#k-menue'); await imBild('#menue .papier'); await bild('menue'); await druecke(p.locator('#menue button', { hasText: 'Sichern' }).first()); await druecke(p.locator('#menue button', { hasText: 'Weiterspielen' }));
   await p.reload(); await p.waitForFunction(() => window.__spiel, null, { timeout: 90000 }); await druecke(p.locator('#titelknoepfe button', { hasText: 'Weiterspielen' })); await uhr(1);
   pruefe((await merker()).szene === 'denkmal' && await dinge() === 'karte', 'Spielstand nach Neuladen falsch');
-  await mach('weg', 1); pruefe(!(await sichtbar('#ende')), 'Weg war ohne Karte offen');
-  await mach('kuno', 'karte'); await insDorf('denkmal', 1);
+  await mach('weg', 1); pruefe(!(await merker()).wegFrei && !(await sichtbar('#vorhang')), 'Weg war ohne Karte offen');
+  await mach('kuno', 'karte'); pruefe(await p.evaluate(() => __spiel.welt.spuren.naechste) > 40, 'keine Fußspuren'); await insDorf('denkmal', 1);
+  // Dorf, erste Erklärung: Geheimeingang. Vorher die Späße und die Ansichten ringsum
+  { const vor = JSON.stringify([await merker(), await dinge()]); for (const s of ['huhn', 'denkmal', 'briefkasten', 'strandweg']) { await mach(s, 1); await bild('dorf-' + s); } for (const s of ['kamille', 'buegeltisch', 'griet', 'vorrat']) await mach(s, 1); pruefe(JSON.stringify([await merker(), await dinge()]) === vor, 'Spaß im Dorf verändert den Spielstand'); await druecke('#k-kompass'); await uhr(3); }
+  let zweimal = 0; await mach('hedda', 1, ['Warum reden', 'Wieso heißt', 'Ich suche ein Schiff', 'Geheimeingang'], async () => { if (++zweimal === 2) { await uhr(1.5); await bild('hedda'); } });
+  await mach('holz', 1); await mach('herd', 'treibholz'); pruefe(!(await merker()).tuerOffen, 'trockenes Holz qualmt');
+  // Mitten im Dorf neu laden: Ort, Ding und Zustand bleiben
+  await p.reload(); await p.waitForFunction(() => window.__spiel, null, { timeout: 90000 }); await druecke(p.locator('#titelknoepfe button', { hasText: 'Weiterspielen' })); await uhr(1); pruefe(await p.evaluate(() => __spiel.welt.name) === 'dorf' && (await dinge()).includes('treibholz') && (await merker()).tuer === 'geheim', 'Spielstand im Dorf nach Neuladen falsch');
+  await druecke('#k-hilfe'); await imBild('#notiz'); await druecke(p.locator('#notiz button', { hasText: 'Danke' }));
+  await mach('traenke', 'treibholz'); let qualm = 0; await mach('herd', 'nassholz', undefined, async () => { if (!qualm++) await bild('rauch'); }); await zuGriet('geheim');
 
-  pruefe(await p.evaluate(() => __spiel.welt.spuren.naechste) > 40, 'keine Fußspuren');
+  // gesicherten Platz laden
+  await vonVorn(); await druecke('#k-menue'); await druecke(p.locator('#menue button', { hasText: 'Laden' }).first()); await uhr(1); pruefe((await merker()).szene === 'denkmal' && !(await merker()).wegFrei, 'Platz 1 falsch geladen');
+  }
 
-  // 2. Reisefertig
-  await druecke('#ende button'); await bisRuhe(); await mach('glocke', 1); await mach('enno', 1, ['Ich muss ins Dorf', 'so gut wie weg']); await uhr(1.5); await bild('koffer');
+  // 2. Reisefertig, dann Lieferung: Karte auf den Kopf drehen
+  if (teil === 2) { await vonVorn(); await mach('glocke', 1); await mach('enno', 1, ['Ich muss ins Dorf', 'so gut wie weg']); await uhr(1.5); await bild('koffer');
   await mach('fels', 1); await mach('glocke', 1); pruefe((await merker()).felsWeg, 'Fels noch da'); await insDorf('koffer', 2);
+  await mach('hedda', 1, ['Ich suche ein Schiff', 'geliefert']); await uhr(2.5); await bild('lieferung'); await mach('tuer', 1); pruefe(!(await merker()).tuerOffen, 'Tür passte schon vorher');
+  pruefe(await dinge() === 'karte', 'Karte fehlt im Dorf: ' + await dinge()); await mach('vorrat', 'karte'); await uhr(0.3); pruefe(await sichtbar('#kartenblick'), 'Karte öffnet nicht zum Drehen');
+  { const r = await p.locator('.kartenrahmen').boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2, R = Math.min(r.width, r.height) * 0.4; await p.mouse.move(x + R, y); await p.mouse.down(); for (let i = 1; i <= 16; i++) { await p.mouse.move(x + Math.cos(i / 16 * 3.1) * R, y + Math.sin(i / 16 * 3.1) * R, { steps: 2 }); if (i === 7) await bild('karte-drehen'); } await p.mouse.up(); }
+  await uhr(1.5); await bisRuhe(); pruefe((await merker()).kopf, 'Haus steht nicht auf dem Kopf'); await mach('tuer', 1); await zuGriet('geliefert');
+
+  }
 
   // 3. Gekleckst
-  await druecke('#ende button'); await bisRuhe(); await mach('kartenrohr', 1); await mach('kiste', 1); await mach('tonne', 'zwieback'); pruefe(await dinge() === 'karte,brot', 'Brotradierer fehlt: ' + await dinge());
+  if (teil === 3) { await vonVorn(); await mach('kartenrohr', 1); await mach('kiste', 1); await mach('tonne', 'zwieback'); pruefe(await dinge() === 'karte,brot', 'Brotradierer fehlt: ' + await dinge());
   await nimmAusTasche('brot'); await nimmAusTasche('karte'); await bisRuhe(); pruefe(!(await sichtbar('#kartenblick')), 'Radieren war vor dem Geständnis möglich');
   await mach('enno', 1, ['Ich muss ins Dorf', 'gekleckst']); await nimmAusTasche('brot'); await nimmAusTasche('karte'); await uhr(0.3); pruefe(await sichtbar('#kartenblick'), 'Karte öffnet nicht'); await imBild('.kartenrahmen'); await imBild('#k-karte-zu'); await bild('karte');
   const r = await p.locator('#kartenbild').boundingBox(), kl = await p.evaluate(() => __spiel.klecks), s = r.width / 1200, zx = (x) => r.x + x * s, zy = (y) => r.y + y * s;
   await p.mouse.move(zx(kl.x - 60), zy(kl.y - 45)); await p.mouse.down(); for (let i = 0; i <= 10; i++) await p.mouse.move(zx(kl.x + (i % 2 ? 60 : -60)), zy(kl.y - 45 + i * 9), { steps: 5 }); await p.mouse.up();
   await uhr(1); await bisRuhe(); pruefe((await merker()).felsWeg, 'Fels nicht radiert'); await insDorf('klecks', 3);
+  await mach('hedda', 1, ['Ich suche ein Schiff', 'vergessen']); await uhr(2.5); await bild('vorgezeichnet'); await mach('vorrat', 'karte'); pruefe(!(await sichtbar('#kartenblick')), 'Nachziehen ging ohne Kohle'); await mach('herd', 1); await mach('vorrat', 'karte'); await zeichneTuer(); await zuGriet('vergessen');
+
+  }
 
   // 4. Umweg: gestrichelten Pfad auf der Karte nachziehen
-  await druecke('#ende button'); await bisRuhe(); await mach('pfad', 1); pruefe(!(await sichtbar('#ende')), 'Pfad war gestrichelt begehbar'); await bild('pfad-gestrichelt'); await druecke('#k-hilfe'); await druecke(p.locator('#notiz button', { hasText: 'gestrichelte' })); await imBild('#notiz'); await druecke(p.locator('#notiz button', { hasText: 'Danke' }));
+  if (teil === 4) { await vonVorn(); await mach('pfad', 1); pruefe(!(await merker()).pfadFrei && !(await sichtbar('#vorhang')), 'Pfad war gestrichelt begehbar'); await bild('pfad-gestrichelt'); await druecke('#k-hilfe'); await druecke(p.locator('#notiz button', { hasText: 'gestrichelte' })); await imBild('#notiz'); await druecke(p.locator('#notiz button', { hasText: 'Danke' }));
   await mach('feuer', 1); await mach('kartenrohr', 1); pruefe(await dinge() === 'kohle,karte', 'Kohle fehlt: ' + await dinge()); await mach('pfad', 'karte'); await uhr(0.3); pruefe(await sichtbar('#kartenblick'), 'Karte öffnet nicht');
-  { const r = await p.locator('#kartenbild').boundingBox(), q = r.width / 1200, l = await p.evaluate(() => __spiel.pfadPunkte()); await p.mouse.move(r.x + l[0][0] * q, r.y + l[0][1] * q); await p.mouse.down(); for (const [i, [x, y]] of l.entries()) { await p.mouse.move(r.x + x * q, r.y + y * q, { steps: 2 }); if (i === 14) await bild('karte-pfad'); } await p.mouse.up(); }
+  { const l = await p.evaluate(() => __spiel.pfadPunkte()); await ziehe(l.slice(0, 15)); await bild('karte-pfad'); await p.mouse.up(); await ziehe(l.slice(13)); await p.mouse.up(); }
   await uhr(1); await bisRuhe(); pruefe((await merker()).pfadFrei, 'Pfad nicht verbunden'); await insDorf('umweg', 4, 'pfad');
+  // Die Kohle vom Strand reicht auch für die Tür
+  await mach('hedda', 1, ['Ich suche ein Schiff', 'vergessen']); await nimmAusTasche('kohle'); await nimmAusTasche('karte'); await zeichneTuer(); await zuGriet('vergessen');
 
-  // gesicherten Platz laden
-  await druecke('#ende button'); await bisRuhe(); await druecke('#k-menue'); await druecke(p.locator('#menue button', { hasText: 'Laden' }).first()); await uhr(0.5); pruefe((await merker()).szene === 'denkmal' && !(await merker()).wegFrei, 'Platz 1 falsch geladen');
-  pruefe(await p.evaluate(() => __spiel.stimmen) > 40, 'Figuren sprechen nicht: ' + await p.evaluate(() => __spiel.stimmen));
+  }
+  pruefe(await p.evaluate(() => __spiel.stimmen) > 5, 'Figuren sprechen nicht: ' + await p.evaluate(() => __spiel.stimmen));
   pruefe(!fehler.length, 'Browserfehler: ' + fehler.join(' | ')); await k.close(); return name;
 }
 
-let schlecht = 0;
-await Promise.all((wunsch.length ? wunsch : Object.keys(geraete)).map(async (n) => { const t = Date.now(); try { await spiele(n); console.log(`${n}: alle vier Verläufe bis zum Ende gespielt (${Math.round((Date.now() - t) / 1000)} s)`); } catch (e) { schlecht++; console.error('FEHLER', e.message.slice(0, 700)); } }));
+let schlecht = 0; const liste = (teile.length ? teile : [1, 2, 3, 4]).flatMap((t) => (wunsch.length ? wunsch : Object.keys(geraete)).map((n) => [n, t]));
+await Promise.all([1, 2, 3, 4].map(async () => { while (liste.length) { const [n, teil] = liste.shift(), t = Date.now(); try { await spiele(n, teil); console.log(`${n} ${teil}: ${['Naturdenkmal und Geheimeingang', 'Reisefertig und Lieferung', 'Gekleckst und Vergessen', 'Umweg und Vergessen'][teil - 1]} bis zum Ende gespielt (${Math.round((Date.now() - t) / 1000)} s)`); } catch (e) { schlecht++; console.error('FEHLER', e.message.slice(0, 700)); } } }));
 await browser.close(); server.close(); process.exit(schlecht ? 1 : 0);

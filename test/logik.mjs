@@ -1,5 +1,5 @@
 // Prüft die Rätseldaten ohne Grafik: durchsucht alle erreichbaren Spielstände und sucht Sackgassen.
-import * as daten from '../src/daten/strand.js';
+import * as daten from '../src/daten/kapitel1.js';
 import { Spiel } from '../src/logik.js';
 import { spawn } from 'node:child_process';
 
@@ -7,18 +7,18 @@ let wahlListe = [], ende = false, texte = new Set();
 const buehne = {
   sag: async (w, t) => { if (!daten.figuren[w]) throw new Error('Unbekannte Figur ' + w); texte.add(t); },
   waehle: async (o) => { if (!o.length) throw new Error('Gespräch ohne Antwort'); if (!wahlListe.length) throw new Mehr(o.length); return wahlListe.shift(); },
-  geaendert() {}, szene: async () => {}, kamera: async () => {}, klang: async () => {}, ende: async () => { ende = true; },
+  geaendert() {}, ort: async (n) => { if (!daten.orte[n]) throw new Error('Unbekannter Ort ' + n); }, szene: async () => {}, kamera: async () => {}, klang: async () => {}, ende: async () => { ende = true; },
   gag: async () => {},
   karte: async (m) => { if (m === 'ansehen') return; if (spiel.blattFrei(m)) await spiel.blattFertig(m); else await spiel.blattGesperrt(m); }
 };
 class Mehr extends Error { constructor(n) { super('mehr'); this.n = n; } }
 const spiel = new Spiel(daten, buehne);
-const key = (z) => JSON.stringify([z.merker, [...z.dinge].sort(), [...z.gefragt].sort(), z.fertig]);
+const key = (z) => JSON.stringify([z.merker, [...z.dinge].sort(), [...z.gefragt].sort(), z.wo, z.fertig]);
 
 async function folgen(z) {
   const aktionen = [];
   spiel.lade(z);
-  for (const id of Object.keys(daten.dinge)) if (spiel.sichtbar(id)) for (const w of ['ansehen', 'nutzen', ...z.dinge]) aktionen.push(['aktion', id, w]);
+  for (const id of Object.keys(spiel.ort.dinge)) if (spiel.sichtbar(id)) for (const w of ['ansehen', 'nutzen', ...z.dinge]) aktionen.push(['aktion', id, w]);
   for (const a of z.dinge) for (const b of z.dinge) if (a < b) aktionen.push(['kombiniere', a, b]);
   const aus = [];
   for (const [f, a, b] of aktionen) {
@@ -35,31 +35,38 @@ async function folgen(z) {
 
 let fehler = 0;
 // Späße dürfen nie etwas verändern, sonst wären sie Rätsel
-for (const [id, d] of Object.entries(daten.dinge)) for (const r of [...d.ansehen, ...d.nutzen, ...Object.values(d.mit || {}).flat()]) for (const f of r.reihum || []) { for (const [art] of f) if (!['sag', 'gag', 'klang'].includes(art)) { console.error(`Spaß ${id} verändert den Spielstand: ${art}`); fehler++; } f.filter(([art]) => art === 'sag').forEach(([, w, t]) => buehne.sag(w, t)); }
-const nur = process.argv[2];
+for (const o of Object.values(daten.orte)) for (const [id, d] of Object.entries(o.dinge)) for (const r of [...d.ansehen, ...d.nutzen, ...Object.values(d.mit || {}).flat()]) for (const f of r.reihum || []) { for (const [art] of f) if (!['sag', 'gag', 'klang'].includes(art)) { console.error(`Spaß ${id} verändert den Spielstand: ${art}`); fehler++; } f.filter(([art]) => art === 'sag').forEach(([, w, t]) => buehne.sag(w, t)); }
+const nur = process.argv[2], strand = daten.orte.strand, dorf = daten.orte.dorf;
 // ohne Angabe laufen alle Logbuch-Fälle gleichzeitig in eigenen Prozessen
-if (nur === undefined) { const c = await Promise.all(['leer', ...Object.keys(daten.verlaeufe)].map((n) => new Promise((ok) => spawn(process.execPath, [process.argv[1], n], { stdio: 'inherit' }).on('exit', ok)))); process.exit(c.some(Boolean) || fehler ? 1 : 0); }
-for (const zuletzt of [nur === 'leer' ? '' : nur]) {
-  spiel.logbuch = { gesehen: zuletzt ? [zuletzt] : [], zuletzt, partien: zuletzt ? 1 : 0 };
-  const lb = JSON.stringify(spiel.logbuch);
-  spiel.neu();
-  const s0 = spiel.sichere(), alle = new Map([[key(s0), s0]]), vor = new Map(), offen = [s0], ziele = [];
+if (nur === undefined) { const c = await Promise.all(['leer', ...Object.keys(strand.verlaeufe)].map((n) => new Promise((ok) => spawn(process.execPath, [process.argv[1], n], { stdio: 'inherit' }).on('exit', ok)))); process.exit(c.some(Boolean) || fehler ? 1 : 0); }
+
+// Alle erreichbaren Stände ab den Anfängen; fertig(z) sagt, wo die Suche ankommt. Liefert Zahl, Sackgassen und Ziele.
+async function suche(anfaenge, fertig, logbuch) {
+  const alle = new Map(anfaenge.map((z) => [key(z), z])), vor = new Map(), offen = [...alle.values()], ziele = new Map();
   while (offen.length) {
-    const z = offen.pop(), kz = key(z);
-    if (z.fertig) { ziele.push(kz); continue; }
-    spiel.logbuch = JSON.parse(lb);
-    for (const n of await folgen(z)) {
-      const k = key(n); if (k === kz) continue;
-      if (!vor.has(k)) vor.set(k, new Set()); vor.get(k).add(kz);
-      if (!alle.has(k)) { alle.set(k, n); offen.push(n); }
-    }
+    const z = offen.pop(), kz = key(z); if (fertig(z)) { ziele.set(kz, z); continue; }
+    spiel.logbuch = JSON.parse(logbuch);
+    for (const n of await folgen(z)) { const k = key(n); if (k === kz) continue; if (!vor.has(k)) vor.set(k, new Set()); vor.get(k).add(kz); if (!alle.has(k)) { alle.set(k, n); offen.push(n); } }
   }
-  const gut = new Set(ziele), st = [...ziele];
-  while (st.length) for (const p of vor.get(st.pop()) || []) if (!gut.has(p)) { gut.add(p); st.push(p); }
-  const enden = new Set(ziele.map((k) => JSON.parse(k)[0]).map((m) => (m.route === 'umweg' ? 'umweg' : m.antwort)));
-  const sack = alle.size - gut.size;
-  console.log(`Logbuch „${zuletzt || 'leer'}“: ${alle.size} Spielstände, ${sack} Sackgassen, Verläufe bis zum Ende: ${[...enden].join(', ')}`);
-  if (sack || enden.size !== Object.keys(daten.verlaeufe).length) fehler++;
+  const gut = new Set(ziele.keys()), st = [...gut]; while (st.length) for (const p of vor.get(st.pop()) || []) if (!gut.has(p)) { gut.add(p); st.push(p); }
+  return { zahl: alle.size, sack: alle.size - gut.size, ziele: [...ziele.values()], vor };
+}
+const zuletzt = nur === 'leer' ? '' : nur, lb = JSON.stringify({ gesehen: zuletzt ? [zuletzt] : [], zuletzt, partien: zuletzt ? 1 : 0 });
+spiel.logbuch = JSON.parse(lb); spiel.neu(); const s1 = await suche([spiel.sichere()], (z) => z.wo !== 'strand', lb);
+const enden = new Set(s1.ziele.map((z) => (z.merker.route === 'umweg' ? 'umweg' : z.merker.antwort)));
+console.log(`Strand, Logbuch „${zuletzt || 'leer'}“: ${s1.zahl} Spielstände, ${s1.sack} Sackgassen, Wege ins Dorf: ${[...enden].join(', ')}`);
+if (s1.sack || enden.size !== Object.keys(strand.verlaeufe).length) fehler++;
+if (s1.ziele.some((z) => !z.dinge.includes('karte'))) { console.error('Ohne Karte im Dorf angekommen'); fehler++; }
+
+// Dorf: nur Merker, die dort eine Rolle spielen, unterscheiden die Ankunft
+if (nur === 'leer') {
+  const kennt = new Set([...Object.keys(dorf.anfangszustand)]); JSON.stringify([dorf.start, dorf.dinge, dorf.hilfe, dorf.gespraeche, dorf.blaetter], (k, v) => { if ((k === 'wenn' || k === 'sichtbarWenn' || k === 'frei') && v) Object.keys(v).forEach((x) => kennt.add(x)); return v; });
+  const an = new Map(); for (const z of s1.ziele) { const m = Object.fromEntries(Object.entries(z.merker).filter(([k]) => kennt.has(k))), n = { ...z, merker: m, gefragt: [] }; spiel.lade(n); const v = spiel.sichere(); an.set(key(v), v); }
+  const s2 = await suche([...an.values()], (z) => z.fertig, lb), arten = new Set(s2.ziele.map((z) => z.merker.route + '/' + z.merker.tuer));
+  console.log(`Dorf: ${an.size} Arten anzukommen, ${s2.zahl} Spielstände, ${s2.sack} Sackgassen, Ausgänge: ${[...arten].sort().join(', ')}`);
+  if (s2.sack || arten.size !== 2 * Object.keys(dorf.verlaeufe).length) fehler++;
+  // In jedem Stand, der noch nicht fertig ist, gibt es eine passende Hilfe
+  for (const [k] of s2.vor) { const [merker, dinge, gefragt, wo, fertig] = JSON.parse(k); if (fertig) continue; spiel.lade({ merker, dinge, gefragt, wo, fertig, hilfe: {} }); if (!spiel.hilfe(false).stufen.length) fehler++; }
 }
 console.log(`${texte.size} verschiedene Sätze gesprochen`);
 if (fehler) { console.error('FEHLER in den Rätseldaten'); process.exit(1); }

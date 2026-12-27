@@ -11,7 +11,7 @@ export function reliefBild(n, m, hoehe, staerke, deckung, kachel = false) {
 }
 
 // Kachelbares Sandrelief: flache Tritte, Buckel und feine Windrippen
-function sandRelief(n) {
+export function sandRelief(n) {
   const r = zufall(41), grob = rauschen(r, 5), mittel = rauschen(r, 13), fein = rauschen(r, 47), koernig = rauschen(r, 101);
   const mulden = Array.from({ length: 34 }, () => [r(), r(), 0.025 + r() * 0.045, 0.35 + r() * 0.65]);
   return reliefBild(n, n, (x, y) => {
@@ -22,6 +22,7 @@ function sandRelief(n) {
   }, 0.95, null, true);
 }
 
+export function andererBoden(f, n, r) { farbe = f; neigung = n; rau = r; } // damit Fußspuren auch dort zum Untergrund passen
 let farbe, neigung, rau; // gemeinsame Rechenschritte für Boden und alles, was in den Sand gedrückt ist
 export function sandStoff(sand, klippe, niedrig) {
   const p = positionWorld, d = p.x.mul(0.55).add(p.z.mul(0.83)).add(3.2), n = mx_noise_float(p.xz.mul(0.5)), steil = float(1).sub(normalWorldGeometry.y), relief = sandRelief(niedrig ? 256 : 512);
@@ -35,7 +36,7 @@ export function sandStoff(sand, klippe, niedrig) {
   const stark = mix(float(1.05), float(0.12), nass).mul(fels.oneMinus()); neigung = a.xy.sub(0.5).add(b.xy.sub(0.5).mul(1.15)).mul(stark);
   const m = mat({ roughness: 0.95 }); m.colorNode = farbe; m.roughnessNode = rau; m.normalNode = zurKamera(normalWorldGeometry.add(vec3(neigung.x, 0, neigung.y))); return m;
 }
-const zurKamera = (n) => normalize(cameraViewMatrix.transformDirection(normalize(n)));
+export const zurKamera = (n) => normalize(cameraViewMatrix.transformDirection(normalize(n)));
 
 // Vertiefung im Sand: gleicher Sand, nur eingedrückt. cs = Drehung als (cos, sin)
 export function ritzStoff(bild, cs, tief, sx, sz) { // sx, sz: wohin die Bildachsen auf dem Boden zeigen
@@ -56,7 +57,7 @@ export function rillen(n, zeichne) {
 function abdruckBild() {
   const r = zufall(5), ra = rauschen(r, 9), fein = rauschen(r, 25), B = 0.3, L = 0.48; // Maße der Fläche in Metern
   const kapsel = (x, y, x0, y0, x1, y1, r0, r1) => { const dx = x1 - x0, dy = y1 - y0, t = klemme(((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy), 0, 1); return Math.hypot(x - x0 - dx * t, y - y0 - dy * t) - (r0 + (r1 - r0) * t); };
-  const rand = (u, v) => { const x = (u - 0.5) * B + (ra(u, v) - 0.5) * 0.014, y = (v - 0.5) * L + (ra(v, u) - 0.5) * 0.014; return Math.min(kapsel(x, y, 0.004, 0.02, 0.006, 0.105, 0.034, 0.046), kapsel(x, y, 0.004, 0.02, 0, -0.06, 0.034, 0.028), kapsel(x, y, 0, -0.112, 0, -0.09, 0.036, 0.036)); };
+  const rand = (u, v) => { const x = (u - 0.5) * B + (ra(u, v) - 0.5) * 0.014, y = (v - 0.5) * L + (ra(v, u) - 0.5) * 0.014; return Math.min(kapsel(x, y, 0.004, 0.02, 0.006, 0.105, 0.04, 0.053), kapsel(x, y, 0.004, 0.02, 0, -0.06, 0.04, 0.037), kapsel(x, y, 0, -0.112, 0, -0.09, 0.042, 0.042)); };
   return reliefBild(96, 160, (u, v) => { const e = rand(u, v), y = (v - 0.5) * L, absatz = stufe(-0.066, -0.078, y); return -stufe(0.012, -0.014, e) * (0.72 + 0.28 * absatz + 0.14 * stufe(0.05, 0.12, y)) + 0.42 * Math.exp(-(((e - 0.022) / 0.013) ** 2)) * (0.5 + ra(u + 0.2, v)) + (fein(u, v) - 0.5) * 0.16; }, 1.1, (u, v) => stufe(0.062, 0.03, rand(u, v)));
 }
 

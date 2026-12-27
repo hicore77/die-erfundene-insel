@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mat, netz, kasten, kugel, rohr, drehkoerper, textur, modell, schatten, zeit, zufall, klemme, stufe, malen, einstellung } from './grund.js';
 import { pflanzen } from './palmen.js';
-import { baueHimmel, baueMeer } from './wasser.js';
+import { baueHimmel, baueMond, baueMeer } from './wasser.js';
 import { sandStoff, ritzStoff, rillen, Spuren } from './sand.js';
 import { baueRingsum, waldPlaetze, pfadX } from './ringsum.js';
 import { baueKleinkram } from './kleinkram.js';
@@ -40,10 +40,7 @@ export async function baueStrand(szene, guete) {
 
   // ---- Himmel mit Wolken, Sternen und Mond ----
   baueHimmel(szene, mond, niedrig);
-  const mondBild = malen(512, 512, (g) => { const v = g.createRadialGradient(256, 256, 70, 256, 256, 256); v.addColorStop(0, 'rgba(255,240,200,.55)'); v.addColorStop(0.35, 'rgba(210,220,255,.16)'); v.addColorStop(1, 'rgba(180,200,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 512, 512); g.fillStyle = '#fff3cf'; g.beginPath(); g.arc(256, 256, 84, 0, 7); g.fill(); g.save(); g.beginPath(); g.arc(256, 256, 84, 0, 7); g.clip(); const r = zufall(21); // Mondmeere, Krater, dunkler Rand
-    [[228, 226, 34], [262, 212, 24], [286, 236, 22], [214, 262, 26], [240, 284, 20], [292, 268, 13], [205, 236, 20]].forEach(([x, y, q]) => { for (let i = 0; i < 14; i++) { const X = x + (r() - 0.5) * q, Y = y + (r() - 0.5) * q, Q = q * (0.4 + r() * 0.6), v2 = g.createRadialGradient(X, Y, 1, X, Y, Q); v2.addColorStop(0, 'rgba(120,118,125,.13)'); v2.addColorStop(1, 'rgba(120,118,125,0)'); g.fillStyle = v2; g.fillRect(0, 0, 512, 512); } });
-    for (let i = 0; i < 90; i++) { const x = 172 + r() * 168, y = 172 + r() * 168, q = 1 + r() * r() * 6; g.fillStyle = `rgba(150,145,140,${0.1 + r() * 0.2})`; g.beginPath(); g.arc(x, y, q, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,245,.3)'; g.beginPath(); g.arc(x, y, q, 2.4, 5); g.stroke(); } const rd = g.createRadialGradient(256, 256, 50, 256, 256, 85); rd.addColorStop(0, 'rgba(90,90,110,0)'); rd.addColorStop(1, 'rgba(90,95,120,.4)'); g.fillStyle = rd; g.fillRect(0, 0, 512, 512); g.restore(); });
-  const mondN = new THREE.Sprite(new THREE.SpriteMaterial({ map: mondBild, fog: false, depthWrite: false })); mondN.position.copy(mond).normalize().multiplyScalar(150); mondN.scale.setScalar(37); mondN.renderOrder = -2; szene.add(mondN);
+  baueMond(szene, mond);
 
   // ---- Licht ----
   szene.fog = new THREE.Fog(0x2a4064, 26, 150);
@@ -168,14 +165,14 @@ export async function baueStrand(szene, guete) {
   ziel('glocke', 1.4, 2.3, 0.6, 0, 1.15, 0, [2.5, -1.2], glocke);
   ziel('wrack', 2.6, 2.6, 6.6, 0, 1.3, 0, [-0.7, -1.6], wrack);
   ziel('steg', 1.7, 0.9, 9.6, 0, 0.5, -5, [-4.6, 1.0], steg);
-  ziel('meer', 60, 9, 0.5, -22, 3.5, -72, [-3.0, -0.1]);
+  ziel('meer', 60, 9, 0.5, -22, 3.5, -72, [-2.3, 0.5]);
   ziel('weg', 3.2, 2.6, 1.4, 8.2, hoehe(8.2, -5) + 0.9, -5, [4.6, -1.0], null, -0.8);
   // Der Horizont reicht von rechts vorn bis hinter die linke Schulter
-  { const o = ziele.meer.netz.position, g = new THREE.CylinderGeometry(78, 78, 11, 40, 1, true, Math.PI * 0.92, -Math.PI * 1.0 * -0.62); g.translate(-o.x, 0, 11 - o.z); ziele.meer.netz.geometry = g; } ziele.meer.weit = true;
+  { const o = ziele.meer.netz.position, g = new THREE.CylinderGeometry(78, 78, 11, 40, 1, true, Math.PI * 0.92, -Math.PI * 1.0 * -0.62); g.translate(-o.x, 0, 11 - o.z); ziele.meer.netz.geometry = g; } ziele.meer.weit = true; ziele.meer.marke = [-26, 4, -78]; { const o = ziele.weg.netz.position; ziele.weg.marke = [o.x, o.y + 0.8, o.z]; }
 
   // ---- Hinter der Kamera und Kleinkram ----
   const schwade = malen(128, 128, (g) => { const r = zufall(41); for (let i = 0; i < 46; i++) { const a = r() * 6.3, q = Math.sqrt(r()) * 34, R = 9 + r() * 19, x = 64 + Math.cos(a) * q, y = 64 + Math.sin(a) * q, v = g.createRadialGradient(x, y, 0, x, y, R), h = 190 + r() * 65 | 0; v.addColorStop(0, `rgba(${h},${h},${h},.2)`); v.addColorStop(1, `rgba(${h},${h},${h},0)`); g.fillStyle = v; g.fillRect(0, 0, 128, 128); } });
-  const ringsum = baueRingsum({ szene, setze, fertig, hoehe, niedrig, holz, dunkel, eisen, ziel, ziele, schwade, auflegen }); ziele.berg.weit = true;
+  const ringsum = baueRingsum({ szene, setze, fertig, hoehe, niedrig, holz, dunkel, eisen, ziel, ziele, schwade, auflegen });
   const klein = baueKleinkram({ szene, setze, fertig, hoehe, ufer, niedrig, holz, dunkel, grau, steg, wrackHolz: mat({ map: scheune, color: 0x9a7b5c }), schein });
 
   // ---- Zustand des Felsens ----
@@ -226,7 +223,7 @@ export async function baueStrand(szene, guete) {
   }
 
   // Hindernisse für das Laufen: x, z, Radius
-  const hindernisse = () => [[-3.7, 0.4, 0.75], [0.6, -0.9, 0.75], [-5, 3.1, 0.7], [2.7, -2.2, 0.75], [3.7, 18, 0.95], [-5.6, 18.6, 1.0], [-2.7, 15.9, 0.6], ...(fels.visible ? [[fels.position.x, fels.position.z, 1.8]] : []), ...(kasse.visible ? [[7.25, -0.7, 1.35]] : [])];
+  const hindernisse = () => [[-3.7, 0.4, 0.75], [0.6, -0.9, 0.75], [-5, 3.1, 0.7], [2.7, -2.2, 0.75], [3.7, 18, 0.95], [-5.6, 18.6, 1.0], [-2.6, 15.9, 0.8], ...(fels.visible ? [[fels.position.x, fels.position.z, 1.8]] : []), ...(kasse.visible ? [[7.25, -0.7, 1.35]] : [])];
   const erlaubt = (x, z) => { const u = auf(x, z), v = quer(x, z); if (ufer(x, z) < 0.75 || Math.abs(x) > (z > 8 ? 8.4 : 7) || z > (st.pfadFrei && Math.abs(x - pfadX(z)) < 0.8 ? 26 : 20.2)) return false; if (u > 5.0 && Math.abs(v - 1.1) > 1.2 && z < 0) return false; return u < 5.6 || !!st.wegFrei; };
 
   // Kameraeinstellungen: Ort, Blickpunkt, Öffnung
@@ -238,6 +235,7 @@ export async function baueStrand(szene, guete) {
     pfad([[-0.9, -1.9], [-0.7, -0.6], [-0.1, 0.5], [-0.9, 1.4], [-1.3, 2.3]], 0.5, 0.1, 0.5, 3); pfad([[4.4, 3.0], [1.6, 2.0], [-0.9, 0.6], [-3.4, 0.7]], 0.62, 0.09, 0.03, 4); pfad([[-3.9, 1.0], [-5.6, 2.1], [-6.4, 4.4], [-4.6, 6.4]], 0.62, 0.09, 0.03, 5);
   }
 
-  return { boden, spuren, alteSpuren, ziele, figuren, fels, st, zeige, allesZeigen, aufraeumen, daliegend: (id) => ({ kartenrohr, kekse })[id].visible, blickt, gag: ringsum.gag, pfadEnde: [pfadX(25.4), 25.4], hoehe, szene, szeneSpiel, bewege, hindernisse, erlaubt, kameras, laeute: () => { glockeT = 0; }, dreieckeBaum, start: [-1.3, 2.4] };
+  return { boden, spuren, alteSpuren, ziele, figuren, fels, st, zeige, allesZeigen, aufraeumen, daliegend: (id) => ({ kartenrohr, kekse })[id].visible, blickt, gag: ringsum.gag, abgang: (route) => (route === 'umweg' ? { nach: [pfadX(25.4), 25.4], kamera: 'pfad' } : { nach: st.wegFrei ? [5.4, -2.4] : [4.6, -1] }), ankunft: { weg: { von: [-1.3, 2.4], nach: [-1.3, 2.6] } }, leise: ['schranke', 'pfad'],
+    folge: { abreise: { felsWeg: true }, radiert: { felsWeg: true }, schranke: { wegFrei: true }, pfad: { pfadFrei: true } }, hoehe, szene, szeneSpiel, bewege, hindernisse, erlaubt, beweglich: [fels, kasse, gepaeck, schranke, schild, ...ringsum.beweglich, ...klein.beweglich], kameras, laeute: () => { glockeT = 0; }, dreieckeBaum, start: [-1.3, 2.4] };
 }
 const perle = new THREE.MeshStandardMaterial({ color: 0xf2d8c8, roughness: 0.4 }), messingMuschel = new THREE.MeshStandardMaterial({ color: 0xd99a80, roughness: 0.5 });

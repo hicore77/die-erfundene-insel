@@ -4,7 +4,9 @@ const fell = '"IM Fell", serif';
 let blatt, klecksBild, maske, rest = 1;
 // Der gestrichelte Pfad: Bézierkurve vom Strand zum Hinterhof, in neun Teile geteilt. Ungerade Teile fehlen.
 const PF = [[918, 520], [858, 590], [790, 545], [744, 474]], TEILE = 9, bz = (t) => [0, 1].map((k) => (1 - t) ** 3 * PF[0][k] + 3 * (1 - t) ** 2 * t * PF[1][k] + 3 * (1 - t) * t * t * PF[2][k] + t ** 3 * PF[3][k]);
-let luecken = [], kohleBild = null; // je Lücke die noch nicht getroffenen Prüfpunkte
+// Nahaufnahme von Heddas Vorratshaus: vier blasse Striche ergeben die Tür
+const TUER = [[505, 690], [505, 350], [705, 350], [705, 690], [505, 690]], tuerPunkt = (t) => { const i = Math.min(3, Math.floor(t * 4)), q = t * 4 - i; return [0, 1].map((k) => TUER[i][k] + (TUER[i + 1][k] - TUER[i][k]) * q); };
+let linie = bz, luecken = [], kohleBild = null; // je Lücke die noch nicht getroffenen Prüfpunkte
 function strecke(g, a, b, n = 10) { g.beginPath(); for (let i = 0; i <= n; i++) g[i ? 'lineTo' : 'moveTo'](...bz(a + (b - a) * i / n)); g.stroke(); }
 
 function kleckspfad(g, x, y, s) { g.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 2, r = s * (1 + 0.13 * Math.sin(a * 5 + 1) + 0.09 * Math.sin(a * 9) + 0.2 * Math.max(0, Math.sin(a * 3 + 2)) ** 6); g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r * 0.86); } g.closePath(); }
@@ -42,9 +44,18 @@ function zeichneBlatt(z) {
   return c;
 }
 
-export function vorbereiten(z) {
-  blatt = zeichneBlatt(z); maske = null; luecken = []; for (let i = 1; i < TEILE; i += 2) luecken.push([0.2, 0.5, 0.8].map((q) => bz((i + q) / TEILE))); kohleBild = document.createElement('canvas'); kohleBild.width = B; kohleBild.height = H; klecksBild = document.createElement('canvas'); klecksBild.width = B; klecksBild.height = H; rest = 1;
-  if (z.felsWeg) return;
+function zeichneHaus() {
+  const c = document.createElement('canvas'); c.width = B; c.height = H; const g = c.getContext('2d'), v = g.createRadialGradient(B / 2, H / 2, 200, B / 2, H / 2, 760); v.addColorStop(0, '#f6e9c6'); v.addColorStop(1, '#d9bf86'); g.fillStyle = v; g.fillRect(0, 0, B, H);
+  g.strokeStyle = '#2b1c10'; g.lineWidth = 3; g.strokeRect(22, 22, B - 44, H - 44); g.lineJoin = g.lineCap = 'round'; const zug = (p, b = 5) => { g.lineWidth = b; g.beginPath(); p.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.stroke(); };
+  g.fillStyle = 'rgba(142,43,34,.16)'; g.beginPath(); g.moveTo(290, 300); g.lineTo(385, 120); g.lineTo(840, 110); g.lineTo(930, 292); g.fill(); g.fill(); zug([[340, 700], [330, 300], [880, 292], [892, 700]], 7); zug([[290, 300], [385, 120], [840, 110], [930, 292], [290, 300]], 7); g.strokeStyle = 'rgba(43,28,16,.5)'; for (let i = 0; i < 17; i++) zug([[312 + i * 38, 296], [400 + i * 27, 122]], 2); for (let i = 0; i < 6; i++) if (i !== 1 && i !== 2 && i !== 3) zug([[334 + i * 108, 302], [338 + i * 108, 698]], 2); g.strokeStyle = '#2b1c10';
+  zug([[150, 704], [300, 698], [620, 706], [1060, 698]], 5); zug([[760, 420], [820, 420], [820, 470], [760, 470], [760, 420]], 4); zug([[790, 420], [790, 470]], 3); zug([[760, 445], [820, 445]], 3); for (const x of [190, 240, 960, 1010]) zug([[x, 700], [x + 8, 672], [x + 14, 700], [x + 26, 668], [x + 28, 700]], 3);
+  g.fillStyle = '#2b1c10'; g.textAlign = 'center'; const t = (s, x, y, f) => { g.font = f; g.fillText(s, x, y); }; t('Ausschnitt: Vorratshaus', 600, 782, `40px ${fell}`); t('Tür, siehe später', 1010, 420, `italic 27px ${fell}`); zug([[930, 440], [800, 520], [722, 520]], 2);
+  g.strokeStyle = 'rgba(95,95,105,.42)'; for (let k = 0; k < 2; k++) zug(TUER.map(([x, y], i) => [x + k * 3, y + (i % 2) * k * 3]), 2.4); g.beginPath(); g.arc(676, 530, 10, 0, 7); g.stroke(); return c;
+}
+// modus: null zum Ansehen, sonst die Arbeit, die ansteht
+export function vorbereiten(z, modus) {
+  const tuer = modus === 'tuer'; linie = tuer ? tuerPunkt : bz; blatt = tuer ? zeichneHaus() : zeichneBlatt(z); maske = null; luecken = []; if (tuer) for (let i = 0; i < 4; i++) luecken.push([0.1, 0.35, 0.65, 0.9].map((q) => tuerPunkt((i + q) / 4))); else for (let i = 1; i < TEILE; i += 2) luecken.push([0.2, 0.5, 0.8].map((q) => bz((i + q) / TEILE))); kohleBild = document.createElement('canvas'); kohleBild.width = B; kohleBild.height = H; klecksBild = document.createElement('canvas'); klecksBild.width = B; klecksBild.height = H; rest = 1;
+  if (z.felsWeg || tuer ) return;
   const g = klecksBild.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#0c0d15'; kleckspfad(g, KL.x, KL.y, 40); g.fill(); [[-66, 20, 8], [62, -26, 9], [50, 40, 6], [-48, -40, 5], [78, 10, 4]].forEach(([x, y, r]) => { g.beginPath(); g.arc(KL.x + x, KL.y + y, r, 0, 7); g.fill(); });
   g.fillStyle = 'rgba(150,170,220,.5)'; g.beginPath(); g.ellipse(KL.x - 13, KL.y - 15, 9, 5, -0.6, 0, 7); g.fill();
   maske = zaehle();
@@ -62,5 +73,5 @@ export function zeichne(a, b) {
   for (let i = 0; i <= n; i++) { const x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(x + (Math.random() - 0.5) * 5, y + (Math.random() - 0.5) * 5, 1 + Math.random() * 2.4, 0, 7); g.fill(); } luecken = luecken.map((q) => q.filter(([u, v]) => Math.hypot(u - x, v - y) > 30)); }
   return luecken.filter((q) => q.length).length;
 }
-export const amPfad = (p) => { for (let i = 0; i <= 40; i++) { const [x, y] = bz(i / 40); if (Math.hypot(p.x - x, p.y - y) < 48) return true; } return false; };
-export const pfadPunkte = (n = 24) => Array.from({ length: n + 1 }, (_, i) => bz(i / n));
+export const amPfad = (p) => { for (let i = 0; i <= 80; i++) { const [x, y] = linie(i / 80); if (Math.hypot(p.x - x, p.y - y) < 48) return true; } return false; };
+export const pfadPunkte = (n = 24) => Array.from({ length: n + 1 }, (_, i) => linie(i / n));

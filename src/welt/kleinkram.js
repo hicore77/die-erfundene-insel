@@ -56,5 +56,5 @@ export function baueKleinkram({ szene, setze, fertig: fertigEinzeln, hoehe, ufer
 
   szene.add(...verschmelze(ruhend.map((g) => [g])).children); ruhend.forEach((g) => g.removeFromParent());
 
-  return { bewege(t, dt, held) { for (const f of regungen) f(t, dt, held); } };
+  return { beweglich: krebse.map((q) => q.k), bewege(t, dt, held) { for (const f of regungen) f(t, dt, held); } };
 }

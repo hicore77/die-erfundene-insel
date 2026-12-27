@@ -4,7 +4,8 @@
 // Befehle (tue): ['sag', wer, text] ['gib', ding] ['nimm', ding] ['setze', merker, wert]
 //                ['gag', name] (nur Bewegung, nie ein Rätselschritt)
 // Eine Regel mit reihum: [[Befehle], [Befehle]] liefert bei jedem Mal die nächste Fassung.
-//                ['szene', name] ['gespraech', name] ['karte', modus] ['kamera', name] ['klang', name] ['merke', antwort] ['ende']
+//                ['szene', name] ['gespraech', name] ['karte', modus] ['kamera', name] ['klang', name] ['merke', antwort]
+//                ['ort', name] (Ortswechsel) ['ende']
 
 export const figuren = {
   bastian: { name: 'Bastian Kringel', farbe: '#8fd0ff' },
@@ -28,12 +29,12 @@ export const kombinationen = {
   'brot+kohle': [['sag', 'bastian', 'Radierer und Kohle heben sich gegenseitig auf. Die halte ich lieber getrennt.']]
 };
 
-export const start = [
+export const start = [{ tue: [
   ['kamera', 'ankunft'],
   ['sag', 'bastian', 'Ich habe Seekarten für die halbe Welt gezeichnet. Und dann laufe ich auf eine Insel auf, die es gar nicht gibt.'],
   ['sag', 'bastian', 'Das weiß ich genau. Ich habe sie erfunden.'],
   ['kamera', null]
-];
+] }];
 
 export const dinge = {
   enno: {
@@ -200,7 +201,8 @@ export const dinge = {
       { tue: [['sag', 'bastian', 'Dahinter geht es ins Dorf. Davor steht ein Problem.']] }
     ],
     nutzen: [
-      { wenn: { wegFrei: true }, tue: [['setze', 'route', 'weg'], ['ende']] },
+      { wenn: { wegFrei: true, 'hat:karte': false }, tue: [['gib', 'karte'], ['klang', 'nehmen'], ['sag', 'bastian', 'Moment. Ohne meine Karte gehe ich nirgendwohin. Am Ende verlaufe ich mich auf meiner eigenen Insel.'], ['setze', 'route', 'weg'], ['ort', 'dorf']] },
+      { wenn: { wegFrei: true }, tue: [['setze', 'route', 'weg'], ['ort', 'dorf']] },
       { wenn: { szene: 'denkmal' }, tue: [['sag', 'kuno', 'Halt! Einlass nur mit Karte!']] },
       { tue: [['sag', 'bastian', 'Kein Durchkommen. Der Fels muss weg.']] }
     ]
@@ -215,7 +217,7 @@ export const dinge = {
       { tue: [['setze', 'pfadGesehen', true], ['sag', 'bastian', 'Den Weg habe ich damals nur gestrichelt, weil ich mir nicht sicher war. Der Weg ist sich jetzt auch nicht sicher.']] }
     ],
     nutzen: [
-      { wenn: { pfadFrei: true }, tue: [['setze', 'route', 'umweg'], ['ende']] },
+      { wenn: { pfadFrei: true }, tue: [['setze', 'route', 'umweg'], ['ort', 'dorf']] },
       { tue: [['setze', 'pfadGesehen', true], ['sag', 'bastian', 'Ein Stück Weg, ein Stück leeres Papier, ein Stück Weg. Wer da hineintritt, steht nirgends. Ich bin lieber irgendwo.']] }
     ],
     mit: {
@@ -269,11 +271,6 @@ export const dinge = {
       [['sag', 'bastian', '„Kennen Sie schon Flaschenpost? Schnell, günstig, nass.“ Das ist Werbung. Für Flaschenpost.']],
       [['sag', 'bastian', 'Auf der Rückseite steht: „Zum Abbestellen bitte ins Meer werfen.“ Genau da kam sie her.']]
     ] }]
-  },
-  berg: {
-    name: 'Berg', tat: 'Besteigen',
-    ansehen: [{ tue: [['sag', 'bastian', 'Fünfzig, hundert, zweihundert. Der Berg hat Höhenlinien. Ich dachte immer, die sieht man nur auf Papier.']] }],
-    nutzen: [{ tue: [['sag', 'bastian', 'Bis zur ersten Linie sind es fünfzig Meter. Nach oben. Ich warte, bis jemand sie tiefer zeichnet.']] }]
   }
 };
 
@@ -346,6 +343,7 @@ export const gespraeche = {
   },
 
   frage: {
+    kamera: 'enno',
     anfang: [{ zeilen: [] }],
     wahl: [
       { text: '„Das ist ein Naturdenkmal. Sehr selten, streng geschützt.“', schluss: true, zeilen: [
@@ -407,33 +405,35 @@ export const gespraeche = {
   }
 };
 
-// Was beim Radieren auf der Karte passiert
-export const klecks = {
-  gesperrt: [
-    { wenn: { antwort: '' }, tue: [['sag', 'bastian', 'Einfach so radiere ich nichts weg. Erst müsste ich ja zugeben, dass es ein Klecks ist.']] },
-    { wenn: { szene: 'denkmal' }, tue: [['sag', 'bastian', 'Geht nicht mehr. Der Klecks steht jetzt unter Denkmalschutz.']] },
-    { wenn: { szene: 'koffer' }, tue: [['sag', 'bastian', 'Der will von allein gehen. Da mische ich mich nicht ein.']] },
-    { wenn: { felsWeg: true }, tue: [['sag', 'bastian', 'Schon weg. Fast als wäre ich nie schuld gewesen.']] }
-  ],
-  geschafft: [
-    ['kamera', 'fels'], ['szene', 'radiert'],
-    ['setze', 'felsWeg', true], ['setze', 'wegFrei', true],
-    ['sag', 'bastian', 'Klecks weg, Fels weg. Wer die Karte ändert, ändert die Insel.'],
-    ['sag', 'enno', 'Einundzwanzig Uhr elf: Fels radiert. Dafür brauche ich ein neues Heft.'],
-    ['kamera', null]
-  ]
-};
-
-// Was beim Verbinden der Striche auf der Karte passiert
-export const pfad = {
-  gesperrt: [{ tue: [['sag', 'bastian', 'Alle Striche sind verbunden. Mehr Weg gibt das Papier nicht her.']] }],
-  geschafft: [
-    ['kamera', 'pfad'], ['klang', 'puff'], ['szene', 'pfad'],
-    ['setze', 'pfadFrei', true],
-    ['sag', 'bastian', 'Strich an Strich. Jetzt ist es ein Weg. Kein schöner, aber ein durchgehender.'],
-    ['sag', 'enno', 'Ein neuer Weg, ohne Genehmigung. Wenigstens ist er lückenlos.'],
-    ['kamera', null]
-  ]
+// Arbeiten auf der Karte: wann sie möglich sind, was sonst kommt und was danach passiert
+export const blaetter = {
+  radieren: {
+    frei: { antwort: 'klecks', felsWeg: false }, text: 'Reibe mit dem Brotradierer über den Klecks.',
+    gesperrt: [
+      { wenn: { antwort: '' }, tue: [['sag', 'bastian', 'Einfach so radiere ich nichts weg. Erst müsste ich ja zugeben, dass es ein Klecks ist.']] },
+      { wenn: { szene: 'denkmal' }, tue: [['sag', 'bastian', 'Geht nicht mehr. Der Klecks steht jetzt unter Denkmalschutz.']] },
+      { wenn: { szene: 'koffer' }, tue: [['sag', 'bastian', 'Der will von allein gehen. Da mische ich mich nicht ein.']] },
+      { wenn: { felsWeg: true }, tue: [['sag', 'bastian', 'Schon weg. Fast als wäre ich nie schuld gewesen.']] }
+    ],
+    geschafft: [
+      ['kamera', 'fels'], ['szene', 'radiert'],
+      ['setze', 'felsWeg', true], ['setze', 'wegFrei', true],
+      ['sag', 'bastian', 'Klecks weg, Fels weg. Wer die Karte ändert, ändert die Insel.'],
+      ['sag', 'enno', 'Einundzwanzig Uhr elf: Fels radiert. Dafür brauche ich ein neues Heft.'],
+      ['kamera', null]
+    ]
+  },
+  zeichnen: {
+    frei: { pfadFrei: false }, text: 'Ziehe mit der Kohle den gestrichelten Pfad nach.',
+    gesperrt: [{ tue: [['sag', 'bastian', 'Alle Striche sind verbunden. Mehr Weg gibt das Papier nicht her.']] }],
+    geschafft: [
+      ['kamera', 'pfad'], ['klang', 'puff'], ['szene', 'pfad'],
+      ['setze', 'pfadFrei', true],
+      ['sag', 'bastian', 'Strich an Strich. Jetzt ist es ein Weg. Kein schöner, aber ein durchgehender.'],
+      ['sag', 'enno', 'Ein neuer Weg, ohne Genehmigung. Wenigstens ist er lückenlos.'],
+      ['kamera', null]
+    ]
+  }
 };
 
 // Eigene Hilfe für den zweiten Weg, erscheint erst, wenn man den Pfad bemerkt hat

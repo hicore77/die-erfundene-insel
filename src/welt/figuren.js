@@ -61,7 +61,7 @@ export async function enno() {
   for (let i = 0; i < 10; i++) latte.add(netz(rohr(0.024, 0.024, 0.22, 10), i % 2 ? dunkel : hell, 0, 0.05 + i * 0.22, 0)); latte.position.set(0.62, 0, 0.12); latte.rotation.z = -0.05; f.obj.add(schatten(latte)); return f;
 }
 export async function hedda() { return new Figur(await modellMitBewegung('hedda'), { groesse: 0.99, start: 0.35 }); }
-export async function kuno() { return new Figur(await modellMitBewegung('kuno'), { groesse: 1, start: 0.8 }); }
+export async function kuno() { const f = new Figur(await modellMitBewegung('kuno'), { groesse: 1, start: 0.8 }); f.fest = true; return f; } // fest: sitzt in der Kasse und dreht sich nicht um
 
 // Weicher Bodenschatten für die niedrige Grafikstufe
 export function fussschatten(f) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: malen(64, 64, (g) => { const v = g.createRadialGradient(32, 32, 2, 32, 32, 32); v.addColorStop(0, 'rgba(8,8,16,.6)'); v.addColorStop(1, 'rgba(8,8,16,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64); }) })); m.position.y = 0.04; m.raycast = () => {}; f.obj.add(m); }

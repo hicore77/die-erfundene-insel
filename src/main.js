@@ -1,6 +1,6 @@
 // Insel Ungefähr: Oberfläche, Kamera, Laufen und Ablauf. Rätsel stehen in src/daten, Regeln in src/logik.js.
 import * as THREE from 'three';
-import * as daten from './daten/strand.js';
+import * as daten from './daten/kapitel1.js';
 import { Spiel } from './logik.js';
 import { speicher } from './speicher.js';
 import { aufnahmen } from './daten/stimmen.js';
@@ -8,9 +8,14 @@ import { schluessel } from './daten/sprechtext.js';
 import { klang } from './ton.js';
 import * as karte from './karte.js';
 import { baueStrand } from './welt/strand.js';
+import { baueDorf } from './welt/dorf.js';
+import { findeWeg, belegung } from './welt/wege.js';
+
+let laedt = true; // solange ein Ort aufgebaut wird, stehen Bild und Kamera still
+const bauten = { strand: baueStrand, dorf: baueDorf };
 
 const $ = (id) => document.getElementById(id), an = (e, x = true) => { e.hidden = !x; };
-const VERSION = '0.5.0', frage = new URLSearchParams(location.search), test = frage.has('test');
+const VERSION = '0.6.0', frage = new URLSearchParams(location.search), test = frage.has('test');
 const beruehrung = matchMedia('(pointer: coarse)').matches, klein = Math.min(screen.width, screen.height) < 600;
 const option = { grafik: beruehrung && klein ? 'niedrig' : 'mittel', ton: true, stimmen: 'laut', ...(speicher.lies('optionen') || {}) };
 if (['niedrig', 'mittel', 'hoch'].includes(frage.get('grafik'))) option.grafik = frage.get('grafik');
@@ -31,18 +36,18 @@ let kameraName = 'total', schwenk = 0, schwenkZ = 0;
 // Zoom: Die Kamera fährt auf einen Punkt der Welt zu, der dabei an seiner Stelle im Bild bleibt. 1 = Übersicht
 const zoom = { z: 1, ziel: 1, punkt: new THREE.Vector3(0, 1, 0), neig: 0, neigZ: 0 }, ZOOM = [0.75, 3.2];
 function zoomAuf(z, x, y) { // x, y: Bildpunkt, auf den gezoomt wird
-  z = Math.max(ZOOM[0], Math.min(ZOOM[1], z)); if (x != null && z > zoom.ziel) { const p = weltPunkt(x, y); if (zoom.ziel < 1.05) zoom.punkt.copy(p); else zoom.punkt.lerp(p, Math.min(1, (z - zoom.ziel) * 0.9)); }
+  z = Math.max(welt.zoomMin ?? ZOOM[0], Math.min(ZOOM[1], z)); if (x != null && z > zoom.ziel) { const p = weltPunkt(x, y); if (zoom.ziel < 1.05) zoom.punkt.copy(p); else zoom.punkt.lerp(p, Math.min(1, (z - zoom.ziel) * 0.9)); }
   zoom.ziel = z; if (z <= 1) zoom.neigZ = 0;
 }
 function kameraZiel() {
   const [o, b, w] = welt.kameras[kameraName], a = innerWidth / innerHeight; kz.ort.set(...o); kz.blick.set(...b); kz.w = w;
   const eng = Math.max(0, 1.45 - a);
   if (kameraName === 'total') {
-    const h = welt.figuren.bastian.obj.position, mit = Math.min(1, 0.1 + eng * 1.1);
+    const h = welt.figuren.bastian.obj.position, mx = welt.mitteX ?? 0.5, mit = Math.min(1, 0.1 + eng * 1.1);
     // Rundumblick: Je weiter sich der Blick nach hinten dreht, desto weniger folgt er Bastian, und die Kamera rückt nach vorn, damit hinter ihr Platz ist
     const vorn = Math.max(0, Math.cos(schwenk)), weg = Math.min(eng, 0.95) * 2.6, rund = (1 - Math.cos(schwenk)) / 2;
-    kz.blick.x += (h.x - 0.5) * mit * 0.85 * vorn; kz.ort.x += (h.x - 0.5) * mit * 0.5 * vorn; kz.w = w + Math.min(eng, 0.95) * 13;
-    const d = kz.blick.clone().sub(kz.ort).applyAxisAngle(WELT_OBEN, -schwenk); d.y += 1.15 * rund; kz.ort.y += eng * 0.7 * vorn; kz.blick.y += eng * 0.7 * vorn;
+    kz.blick.x += (h.x - mx) * mit * 0.85 * vorn; kz.ort.x += (h.x - mx) * mit * 0.5 * vorn; kz.w = w + Math.min(eng, 0.95) * 13;
+    const d = kz.blick.clone().sub(kz.ort).applyAxisAngle(WELT_OBEN, -schwenk); d.y += (welt.hinten ?? 1.15) * rund; kz.ort.y += eng * 0.7 * vorn; kz.blick.y += eng * 0.7 * vorn;
     kz.ort.x -= Math.sin(schwenk) * (1.6 + weg); kz.ort.z += weg * Math.cos(schwenk) - rund * 3.6; kz.blick.copy(kz.ort).add(d);
   } else { kz.w = w + Math.min(eng, 1) * 17; const d = kz.ort.clone().sub(kz.blick); kz.ort.copy(kz.blick).addScaledVector(d, 1 + Math.min(eng, 1) * 0.28); }
 }
@@ -50,7 +55,8 @@ const zw = new THREE.Vector3(); let zoomt = 0; // solange gezoomt wird, folgt di
 function zoome(dt) { // rückt das Kameraziel heran, folgt Bastian beim Laufen und bleibt über dem Sand
   const k = Math.min(1, dt * 12), z = zoom, nur = kameraName === 'total'; z.z += (z.ziel - z.z) * k; z.neig += (z.neigZ - z.neig) * k; if (!nur) return; if (Math.abs(z.z - 1) < 0.002) { kz.blick.y += z.neig * kz.blick.distanceTo(kz.ort); return; }
   if (gang && z.ziel > 1.1) { const b = welt.figuren.bastian.obj.position; z.punkt.lerp(zw.set(b.x, b.y + 1.1, b.z), 1 - Math.exp(-dt * 1.8)); }
-  const mitte = z.z < 1 ? kz.blick : z.punkt; zw.copy(mitte).sub(kz.ort).multiplyScalar(1 - 1 / z.z); if (gang || z.folgt) { z.folgt = z.ziel > 1.1; } kz.ort.add(zw); kz.blick.add(zw);
+  const mitte = z.z < 1 ? kz.blick : z.punkt; zw.copy(mitte).sub(kz.ort).multiplyScalar((1 - 1 / z.z) * (z.z < 1 ? 0.3 + 0.7 * Math.max(0, Math.cos(schwenk)) : 1)); // nach hinten ist weniger Platz zum Herauszoomen
+  if (gang || z.folgt) { z.folgt = z.ziel > 1.1; } kz.ort.add(zw); kz.blick.add(zw);
   if (z.folgt && z.z > 1) { const q = Math.min(1, z.z - 1); zw.copy(z.punkt).sub(kz.ort).setLength(kz.blick.distanceTo(kz.ort)).add(kz.ort); kz.blick.lerp(zw, q * 0.85); }
   kz.blick.y += z.neig * kz.blick.distanceTo(kz.ort); const boden = hoeheAn(kz.ort.x, kz.ort.z) + 0.75; if (kz.ort.y < boden) { kz.blick.y += (boden - kz.ort.y) * 0.4; kz.ort.y = boden; }
 }
@@ -77,23 +83,23 @@ function drehe(o, x, z, dt, tempo = 9) { let d = Math.atan2(x - o.position.x, z 
 let hoeheAn;
 function laufe(dt) {
   const B = welt.figuren.bastian, o = B.obj; if (!gang) { B.geht = Math.max(0, B.geht - dt * 6); return; }
-  const g = gang, dx = g.x - o.position.x, dz = g.z - o.position.z, d = Math.hypot(dx, dz); g.t += dt;
-  if (d < 0.07 || g.t > 14) {
-    if (d >= 0.07) { o.position.x = g.x; o.position.z = g.z; }
-    B.geht = Math.max(0, B.geht - dt * 6); const rest = g.blick ? drehe(o, g.blick.x, g.blick.z, dt, 11) : 0;
-    o.position.y = hoeheAn(o.position.x, o.position.z); if (rest < 0.12 || g.t > 15) { gang = null; g.ok(true); } return;
+  const g = gang; g.weg ||= findeWeg([o.position.x, o.position.z], [g.x, g.z], welt.hindernisse(), welt.erlaubt, welt.belegt);
+  while (g.weg.length > 1 && Math.hypot(g.weg[0][0] - o.position.x, g.weg[0][1] - o.position.z) < 0.08) g.weg.shift();
+  const [zx, zz] = g.weg[0], dx = zx - o.position.x, dz = zz - o.position.z, d = Math.hypot(dx, dz), ende = g.weg.length === 1;
+  if (ende && d < 0.07) {
+    B.geht = Math.max(0, B.geht - dt * 6); g.t += dt; const rest = g.blick ? drehe(o, g.blick.x, g.blick.z, dt, 11) : 0;
+    o.position.y = hoeheAn(o.position.x, o.position.z); if (rest < 0.12 || g.t > 1) { gang = null; g.ok(true); } return;
   }
   B.tempo += (1.6 + 0.6 * Math.min(1, Math.max(0, (d - 2) / 3)) - B.tempo) * Math.min(1, dt * 3); // weite Wege etwas zügiger
-  const v = Math.min(d, dt * B.tempo); let x = o.position.x + dx / d * v, z = o.position.z + dz / d * v;
-  for (const [hx, hz, r] of welt.hindernisse()) { const ex = x - hx, ez = z - hz, e = Math.hypot(ex, ez); if (e < r && Math.hypot(g.x - hx, g.z - hz) > r - 0.02) { const s = Math.sign(ex * dz - ez * dx) || 1, q = v * 0.9; x = hx + ex / (e || 1) * r + (-ez * -s) / (e || 1) * q; z = hz + ez / (e || 1) * r + (ex * -s) / (e || 1) * q; } }
-  drehe(o, x + (x - o.position.x) * 20, z + (z - o.position.z) * 20, dt); o.position.set(x, hoeheAn(x, z), z); B.geht = Math.min(1, B.geht + dt * 7);
+  const v = Math.min(d, dt * B.tempo), x = o.position.x + dx / d * v, z = o.position.z + dz / d * v;
+  drehe(o, zx, zz, dt); o.position.set(x, hoeheAn(x, z), z); B.geht = Math.min(1, B.geht + dt * 7);
 }
 
 // Steht Bastian außerhalb des Bildes, kommt er dicht neben dem Bildrand herein, statt erst quer über den Strand zu laufen
 const pv = new THREE.Vector3(), imBlick = (x, z) => { pv.set(x, hoeheAn(x, z) + 1, z).project(kam); return pv.z < 1 && Math.abs(pv.x) < 1.12 && Math.abs(pv.y) < 1.5; };
 function ausDemOff(x, z) {
   const o = welt.figuren.bastian.obj.position; if (kameraName !== 'total' || imBlick(o.x, o.z) || !imBlick(x, z) || Math.hypot(o.x - x, o.z - z) < 5) return; let best = null;
-  for (let i = 0; i < 24; i++) for (const r of [2, 3, 4, 5, 6]) { const a = i / 24 * 6.283, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, q = r + 0.3 * Math.hypot(px - o.x, pz - o.z); if (!welt.erlaubt(px, pz) || imBlick(px, pz) || Math.hypot(px - ki.ort.x, pz - ki.ort.z) < 1.6 || (best && q >= best.q)) continue; best = { x: px, z: pz, q }; }
+  for (let i = 0; i < 24; i++) for (const r of [2, 3, 4, 5, 6]) { const a = i / 24 * 6.283, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, q = r + 0.3 * Math.hypot(px - o.x, pz - o.z); if (!welt.erlaubt(px, pz) || welt.belegt(px, pz) || welt.hindernisse().some(([hx, hz, hr]) => Math.hypot(px - hx, pz - hz) < hr) || imBlick(px, pz) || Math.hypot(px - ki.ort.x, pz - ki.ort.z) < 1.6 || (best && q >= best.q)) continue; best = { x: px, z: pz, q }; }
   if (best) { o.set(best.x, hoeheAn(best.x, best.z), best.z); welt.spuren.pause?.(); }
 }
 
@@ -110,13 +116,23 @@ const buehne = {
   waehle(texte) { return new Promise((ok) => { const w = $('wahl'); w.replaceChildren(...texte.map((t, i) => el('button', t, (e) => { e.stopPropagation(); an(w, false); ok(i); }))); an(w); hud(); }); },
   geaendert() { taschen(); },
   async szene(n) { speicher.schreib('heikel', 1); try { await this.wechsel(n); await warte(0.3); } finally { speicher.weg('heikel'); } }, // bleibt das Bild hier hängen, nimmt der nächste Start den einfacheren Grafikweg
-  async wechsel(n) { if (n !== 'schranke' && n !== 'pfad') klang.spiel('puff'); await welt.szeneSpiel(n, lauf); welt.zeige(spiel.z.merker.szene ? { ...spiel.z.merker, felsWeg: spiel.z.merker.felsWeg || n === 'abreise' || n === 'radiert', wegFrei: spiel.z.merker.wegFrei || n === 'schranke', pfadFrei: spiel.z.merker.pfadFrei || n === 'pfad' } : { ...spiel.z.merker, felsWeg: spiel.z.merker.felsWeg || n === 'radiert', pfadFrei: spiel.z.merker.pfadFrei || n === 'pfad' }); },
+  async wechsel(n) { if (!welt.leise.includes(n)) klang.spiel('puff'); await welt.szeneSpiel(n, lauf); welt.zeige({ ...spiel.z.merker, ...welt.folge[n] }); }, // folge: was nach der Bewegung gilt, auch wenn der Merker erst danach gesetzt wird
   async kamera(n) { kameraName = n && welt.kameras[n] ? n : 'total'; if (n) { drehOhneWeg(); schwenkZ = 0; zoom.neigZ = 0; } if (n) await warte(0.45); },
   async gag(n) { welt.gag?.(n); },
   async klang(n) { klang.spiel(n); if (n === 'glocke') { welt.laeute(); await warte(0.7); } },
   karte: (modus) => karteAuf(modus),
-  async ende() { if (spiel.z.merker.route === 'umweg') { kameraName = 'pfad'; await gehe(...welt.pfadEnde); endeZeigen(); return; } await gehe(...(welt.st.wegFrei ? [5.4, -2.4] : [4.6, -1])); endeZeigen(); }
+  // Ortswechsel: hinausgehen, Vorhang, neuen Ort aufbauen, dort hereinkommen
+  async ort(name, route) {
+    const ab = welt.abgang(route); if (ab.kamera) kameraName = ab.kamera; await gehe(...ab.nach); const v = $('vorhang'), o = daten.orte[name];
+    v.firstElementChild.textContent = o.anreise[route] || ''; an(v); await warte(0.05); v.classList.add('zu'); await warte(0.6); speicher.schreib('heikel', 1);
+    try { await ladeOrt(name); } finally { speicher.weg('heikel'); }
+  },
+  async angekommen(route) { stelleHin((welt.ankunft[route] || welt.ankunft.weg).von, Math.PI); welt.zeige(spiel.z.merker); taschen(); kamera(0, true); sichere(); const [x, z] = (welt.ankunft[route] || welt.ankunft.weg).nach; gehe(x, z); await vorhangAuf(); },
+  async ende() { const ab = welt.abgang(); await gehe(...ab.nach); endeZeigen(); }
 };
+
+const stelleHin = ([x, z], dreh = 0) => { const B = welt.figuren.bastian.obj; B.position.set(x, hoeheAn(x, z), z); B.rotation.y = dreh; gang = null; };
+async function vorhangAuf() { const v = $('vorhang'); v.classList.remove('zu'); await warte(0.6); an(v, false); }
 
 async function tue(f) { // führt eine Handlung aus und speichert danach
   if (beschaeftigt || !bereit) return; beschaeftigt = true; schliesse(); hud();
@@ -130,7 +146,7 @@ async function handle(id, was) {
   await tue(async () => {
     const z = welt.ziele[id], ort = new THREE.Vector3(); z.netz.getWorldPosition(ort);
     if (!(z.weit && was === 'ansehen')) { ausDemOff(...z.steh); await gehe(...z.steh, ort); }
-    const B = welt.figuren.bastian.obj.position, F = welt.figuren[id]; if (F && id === 'enno') await Promise.race([lauf(0.5, () => drehe(F.obj, B.x, B.z, 0.03, 8)), warte(0.5)]);
+    const B = welt.figuren.bastian.obj.position, F = welt.figuren[id]; if (F && !F.fest) await Promise.race([lauf(0.5, () => drehe(F.obj, B.x, B.z, 0.03, 8)), warte(0.5)]);
     gewaehlt = null; tascheAuf = false; taschen(); await spiel.aktion(id, was);
   });
 }
@@ -140,6 +156,9 @@ const bilder = { // kleine Zeichnungen für den Tascheninhalt, 64 mal 64
   karte: '<path d="M10 15q9-5 17-1t17-1 12-1v33q-7-2-13 1t-16 0-17 2z" fill="#f1dfae" stroke="#3a2614" stroke-width="2" stroke-linejoin="round"/><path d="M27 14v33M43 13v34" stroke="#b89a62" stroke-width="1.4"/><path d="M17 27q3-7 11-6t13 0 9 7-5 10-15 3-13-14z" fill="#c9d3a0" stroke="#3a2614" stroke-width="1.5"/><path d="M22 34q5-7 11-3t8-3" fill="none" stroke="#a8322a" stroke-width="2" stroke-dasharray="3.4 2.4" stroke-linecap="round"/><path d="M42 25l4 4m0-4l-4 4" stroke="#a8322a" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="33" cy="26" rx="3.4" ry="2.8" fill="#10111c"/><path d="M5 11q0-3 4-3h3v42q0 4-3 4t-4-4z" fill="#dcc58c" stroke="#3a2614" stroke-width="2"/><path d="M53 9h2q4 0 4 4v36q0 4-3 4t-3-3z" fill="#dcc58c" stroke="#3a2614" stroke-width="2"/>',
   zwieback: '<ellipse cx="33" cy="51" rx="23" ry="5" fill="#000" opacity=".16"/><path d="M8 27q0-9 9-9h30q9 0 9 9v12q0 9-9 9H17q-9 0-9-9z" fill="#a5662a" stroke="#4a2a10" stroke-width="2"/><path d="M8 24q0-9 9-9h30q9 0 9 9v9q0 9-9 9H17q-9 0-9-9z" fill="#e2ab5e" stroke="#4a2a10" stroke-width="2"/><path d="M13 23q0-4 5-4h26" stroke="#f7d79a" stroke-width="3" fill="none" stroke-linecap="round"/><g fill="#8a5220"><circle cx="19" cy="25" r="1.8"/><circle cx="28" cy="25" r="1.8"/><circle cx="37" cy="25" r="1.8"/><circle cx="46" cy="25" r="1.8"/><circle cx="19" cy="34" r="1.8"/><circle cx="28" cy="34" r="1.8"/><circle cx="37" cy="34" r="1.8"/><circle cx="46" cy="34" r="1.8"/></g><path d="M56 27l-6 2 3 4-5 3" stroke="#8a5220" stroke-width="1.6" fill="none"/>',
   kohle: '<ellipse cx="31" cy="54" rx="22" ry="4" fill="#000" opacity=".16"/><path d="M52 9q5 1 4 6L27 45l-7-7z" fill="#8a5a30" stroke="#2c190b" stroke-width="2" stroke-linejoin="round"/><path d="M42 20l6-6M37 30l9-9" stroke="#c58d57" stroke-width="2" stroke-linecap="round"/><path d="M31 27l8 8-14 14-14 5 5-14z" fill="#17120f" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/><path d="M24 40l7-7M19 46l4-4" stroke="#6b6460" stroke-width="1.6" stroke-linecap="round"/><path d="M9 57q9-3 16 0t18-2" stroke="#17120f" stroke-width="2.6" fill="none" stroke-linecap="round"/>',
+  treibholz: '<ellipse cx="32" cy="50" rx="25" ry="5" fill="#000" opacity=".16"/><path d="M7 40q-2-8 6-10l34-13q8-2 10 5t-6 10L18 46q-9 3-11-6z" fill="#b89a74" stroke="#3a2614" stroke-width="2" stroke-linejoin="round"/><ellipse cx="13" cy="38" rx="5" ry="7.4" transform="rotate(-20 13 38)" fill="#e6cfa4" stroke="#3a2614" stroke-width="1.8"/><path d="M11 38q2-4 4 0-2 3-4 0M22 33l14-5M26 39l20-8M40 23l9-3" fill="none" stroke="#7a5c3a" stroke-width="1.8" stroke-linecap="round"/><path d="M33 23l3-9 6 6" fill="#b89a74" stroke="#3a2614" stroke-width="2" stroke-linejoin="round"/>',
+  nassholz: '<path d="M8 55q9-4 24 0t25-1" fill="none" stroke="#4f8fc0" stroke-width="4" stroke-linecap="round"/><path d="M7 38q-2-8 6-10l34-13q8-2 10 5t-6 10L18 44q-9 3-11-6z" fill="#6e5439" stroke="#22150a" stroke-width="2" stroke-linejoin="round"/><ellipse cx="13" cy="36" rx="5" ry="7.4" transform="rotate(-20 13 36)" fill="#a68660" stroke="#22150a" stroke-width="1.8"/><path d="M22 30l14-5M40 21l9-3" fill="none" stroke="#c9dcec" stroke-width="2" stroke-linecap="round"/><path d="M33 21l3-9 6 6" fill="#6e5439" stroke="#22150a" stroke-width="2" stroke-linejoin="round"/><g fill="#7dbbe6" stroke="#1d4766" stroke-width="1.2"><path d="M24 44q4 6 0 8-4-2 0-8z"/><path d="M40 37q4 6 0 8-4-2 0-8z"/><path d="M51 31q3 5 0 7-3-2 0-7z"/></g>',
+  seil: '<ellipse cx="32" cy="53" rx="24" ry="5" fill="#000" opacity=".16"/><g fill="none" stroke="#3a2614" stroke-width="11"><ellipse cx="32" cy="43" rx="19" ry="8"/><ellipse cx="32" cy="34" rx="18" ry="8"/><ellipse cx="32" cy="25" rx="17" ry="8"/></g><g fill="none" stroke="#d2a867" stroke-width="7"><ellipse cx="32" cy="43" rx="19" ry="8"/><ellipse cx="32" cy="34" rx="18" ry="8"/><ellipse cx="32" cy="25" rx="17" ry="8"/></g><path d="M16 48l5 4M25 50l4 4M35 50l4 3M45 47l4 3M17 38l4 4M27 41l4 3M38 40l4 3M17 29l4 4M27 32l4 3M38 31l4 3" stroke="#8a6230" stroke-width="1.8" stroke-linecap="round"/><path d="M47 22q9-3 8-13" fill="none" stroke="#3a2614" stroke-width="8" stroke-linecap="round"/><path d="M47 22q9-3 8-13" fill="none" stroke="#d2a867" stroke-width="5" stroke-linecap="round"/>',
   brot: '<ellipse cx="32" cy="52" rx="19" ry="5" fill="#000" opacity=".16"/><path d="M12 34q-1-13 9-18t21 0 11 18-9 17-20 1-12-18z" fill="#ead3a4" stroke="#4a2f16" stroke-width="2"/><path d="M19 25q5-7 13-6" stroke="#fff3d2" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M18 38q6-5 12 0t13-3M25 45q8 3 15-2M36 26q6 1 8 6" stroke="#b18e58" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M44 41q5 1 7-3-1 8-7 11z" fill="#4c4a50" opacity=".7"/>'
 };
 const beutel = '<path d="M14 25Q17 5 32 5t18 20" fill="none" stroke="#5b371b" stroke-width="4"/><path d="M8 25h48l3 25q1 8-8 8H13q-9 0-8-8z" fill="#a86f3f" stroke="#2c190b" stroke-width="2.2" stroke-linejoin="round"/><path d="M7 22h50v13q0 11-12 11H19Q7 46 7 35z" fill="#c58d57" stroke="#2c190b" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 26v9q0 6 8 6h24q8 0 8-6v-9" fill="none" stroke="#8a5a30" stroke-width="1.5" stroke-dasharray="3 2.4"/><rect x="28" y="34" width="8" height="18" rx="2" fill="#7b4c27" stroke="#2c190b" stroke-width="1.8"/><circle cx="32" cy="45" r="4" fill="none" stroke="#f0bd55" stroke-width="2.4"/>', bildchen = (k) => `<svg viewBox="0 0 64 64" aria-hidden="true">${k}</svg>`;
@@ -159,7 +178,7 @@ function taschen() { // Taschenknopf unten rechts und, wenn geöffnet, der Inhal
 $('k-tasche').onclick = () => { schliesse(true); tascheAuf = !tascheAuf; taschen(); };
 function schliesse(taschenbleibt) { an($('blase'), false); an($('notiz'), false); an($('schildchen'), false); if (!taschenbleibt) $('marken').replaceChildren(); }
 function blase(id, x, y) {
-  const b = $('blase'), d = daten.dinge[id], r = el('div'); r.append(el('button', 'Ansehen', () => handle(id, 'ansehen')), el('button', d.tat, () => handle(id, 'nutzen'))); b.replaceChildren(el('b', spiel.name(id)), r); an(b);
+  const b = $('blase'), d = spiel.ort.dinge[id], r = el('div'); r.append(el('button', 'Ansehen', () => handle(id, 'ansehen')), el('button', d.tat, () => handle(id, 'nutzen'))); b.replaceChildren(el('b', spiel.name(id)), r); an(b);
   const br = b.offsetWidth / 2 + 8; b.style.left = Math.min(innerWidth - br, Math.max(br, x)) + 'px'; const h = b.offsetHeight; b.style.top = (y - 16 - h > 62 ? y - 16 : y + h + 22) + 'px';
 }
 
@@ -174,7 +193,7 @@ function bodenPunkt(x, y) { maus.set(x / innerWidth * 2 - 1, 1 - y / innerHeight
 function weltPunkt(x, y) { const id = treffer(x, y); const n = [welt.boden]; if (id && !welt.ziele[id].weit) n.push(welt.ziele[id].netz); const t = strahl.intersectObjects(n, false)[0]; return t && t.distance < 16 ? t.point : strahl.ray.at(16, new THREE.Vector3()); }
 
 let druck = null, zwei = null; const finger = new Map();
-const zoombar = () => bereit && !beschaeftigt && !offen();
+const zoombar = () => !laedt && bereit && !beschaeftigt && !offen();
 const spanne = () => { const [a, b] = [...finger.values()]; return { d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
 addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch' || e.target !== $('bild')) return; finger.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (finger.size === 2 && zoombar()) { const s = spanne(); zwei = { ...s, z: zoom.ziel, sz: schwenkZ, nz: zoom.neigZ }; schliesse(); an($('tipp'), false); } if (finger.size > 1) druck = null; });
 addEventListener('pointermove', (e) => { if (!finger.has(e.pointerId)) return; finger.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (!zwei || finger.size !== 2 || !zoombar()) return; const s = spanne(); zoomt = ganzeZeit + 0.3; zoomAuf(zwei.z * s.d / zwei.d, zwei.x, zwei.y); schwenkeUm(s.x - zwei.x, s.y - zwei.y, zwei.sz, zwei.nz); });
@@ -221,7 +240,7 @@ addEventListener('keyup', (e) => { if (e.key === 'ArrowLeft' || e.key === 'Arrow
 $('k-kompass').onclick = () => { schliesse(); ansichtZurueck(); };
 
 const v3 = new THREE.Vector3();
-function bildort(id) { welt.ziele[id].netz.getWorldPosition(v3); if (id === 'meer') v3.set(-26, 4, -78); if (id === 'weg') v3.y += 0.8; if (welt.ziele[id].marke) v3.set(...welt.ziele[id].marke); v3.project(kam); return { x: (v3.x + 1) / 2 * innerWidth, y: (1 - v3.y) / 2 * innerHeight, da: v3.z < 1 && Math.abs(v3.x) < 1 && Math.abs(v3.y) < 1 }; }
+function bildort(id) { welt.ziele[id].netz.getWorldPosition(v3); if (welt.ziele[id].marke) v3.set(...welt.ziele[id].marke); v3.project(kam); return { x: (v3.x + 1) / 2 * innerWidth, y: (1 - v3.y) / 2 * innerHeight, da: v3.z < 1 && Math.abs(v3.x) < 1 && Math.abs(v3.y) < 1 }; }
 let zeigenBis = 0;
 function zeigen() { schliesse(); zeigenBis = ganzeZeit + 4; }
 function markenZeichnen() {
@@ -230,26 +249,33 @@ function markenZeichnen() {
 }
 $('k-zeigen').onclick = zeigen;
 $('k-hilfe').onclick = () => { const n = $('notiz'); if (!n.hidden) return an(n, false); schliesse(); notiz(false); };
-const umwegHilfe = () => daten.hilfeUmweg && spiel.z.merker.pfadGesehen;
+const umwegHilfe = () => spiel.ort.hilfeUmweg && spiel.z.merker.pfadGesehen;
 function notiz(mehr, liste) { const h = spiel.hilfe(mehr, liste), n = $('notiz'), o = el('ol'); o.append(...h.stufen.map((s) => el('li', s))); const r = el('div'); r.className = 'reihe'; if (h.mehr) r.append(el('button', 'Deutlicher, bitte', () => notiz(true, liste))); if (umwegHilfe()) r.append(el('button', liste ? 'Zurück zum Hauptweg' : 'Und der gestrichelte Pfad?', () => notiz(false, liste ? undefined : 'hilfeUmweg'))); r.append(el('button', 'Danke', () => an(n, false))); n.replaceChildren(el('h2', 'Randnotiz'), o, r); an(n); sichere(); }
 
 // ---------- Karte ----------
 let karteFertig = null, letzter = null, radiert = false;
 async function karteAuf(modus) {
   const arbeit = modus !== 'ansehen'; if (arbeit && !spiel.blattFrei(modus)) { await spiel.blattGesperrt(modus); return; }
-  radiert = arbeit && modus; karte.vorbereiten(spiel.z.merker); karte.male($('kartenbild')); $('kartenblick').classList.toggle('radieren', arbeit);
-  $('kartentext').textContent = { radieren: 'Reibe mit dem Brotradierer über den Klecks.', zeichnen: 'Ziehe mit der Kohle den gestrichelten Pfad nach.' }[modus] || 'Wer die Karte ändert, ändert die Insel.'; an($('kartenblick')); hud();
+  radiert = arbeit && modus; karte.vorbereiten(spiel.z.merker, modus); karte.male($('kartenbild')); dreheBlatt(0); $('kartenblick').classList.toggle('radieren', arbeit);
+  $('kartentext').textContent = arbeit ? daten.blaetter[modus].text : 'Wer die Karte ändert, ändert die Insel.'; an($('kartenblick')); hud();
   const geschafft = await new Promise((ok) => { karteFertig = ok; }); karteFertig = null; radiert = false; an($('kartenblick'), false); if (geschafft) await spiel.blattFertig(modus);
+}
+// Karte drehen: Der Finger fasst das Blatt an und führt es um die Mitte
+let blattW = 0, griff = null; function dreheBlatt(w, weich) { blattW = w; const b = $('kartenbild'); b.style.transition = weich ? 'transform .45s' : 'none'; b.style.transform = w ? `rotate(${w}rad) scale(${1 - 0.3 * Math.abs(Math.sin(w))})` : ''; }
+const griffW = (e) => { const q = document.querySelector('.kartenrahmen').getBoundingClientRect(); return Math.atan2(e.clientY - q.top - q.height / 2, e.clientX - q.left - q.width / 2); };
+function drehZug(e) {
+  const w = griffW(e); dreheBlatt(blattW + rundum(w - griff)); griff = w; const rest = Math.PI - Math.abs(rundum(blattW)); $('kartentext').textContent = Math.abs(blattW) < 0.3 ? daten.blaetter.drehen.text : rest > 0.9 ? 'Den Bewohnern wird leicht schwindelig.' : 'Fast kopfüber.';
+  if (rest < 0.28) { radiert = false; griff = null; dreheBlatt(Math.sign(blattW) * Math.PI * Math.max(1, Math.round(Math.abs(blattW) / Math.PI)), true); klang.spiel('reiben'); $('kartentext').textContent = 'Kopfüber.'; const f = karteFertig; warte(0.9).then(() => f(true)); }
 }
 $('k-karte-zu').onclick = () => karteFertig?.(false);
 const kp = (e) => { const r = $('kartenbild').getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 1200, y: (e.clientY - r.top) / r.height * 840 }; };
-$('kartenbild').addEventListener('pointerdown', (e) => { if (!radiert) return; letzter = kp(e); try { e.target.setPointerCapture(e.pointerId); } catch { /* Testklick */ } if (!(radiert === 'zeichnen' ? karte.amPfad : karte.amKlecks)(letzter)) $('kartentext').textContent = 'Da ist nichts falsch. Jedenfalls nichts, was ich zugeben würde.'; });
+$('kartenbild').addEventListener('pointerdown', (e) => { if (!radiert) return; if (radiert === 'drehen') { griff = griffW(e); try { e.target.setPointerCapture(e.pointerId); } catch { /* Testklick */ } return; } letzter = kp(e); try { e.target.setPointerCapture(e.pointerId); } catch { /* Testklick */ } if (!(radiert === 'radieren' ? karte.amKlecks : karte.amPfad)(letzter)) $('kartentext').textContent = 'Da ist nichts falsch. Jedenfalls nichts, was ich zugeben würde.'; });
 $('kartenbild').addEventListener('pointermove', (e) => {
-  if (!letzter || !radiert || !karteFertig) return; const p = kp(e), nah = karte.amKlecks(p); if (Math.hypot(p.x - letzter.x, p.y - letzter.y) < 5) return;
-  if (radiert === 'zeichnen') { if (karte.amPfad(p)) { const offen = karte.zeichne(letzter, p); karte.male($('kartenbild')); klang.spiel('reiben'); $('kartentext').textContent = offen ? (offen === 1 ? 'Noch eine Lücke.' : `Noch ${['', '', 'zwei', 'drei', 'vier'][offen]} Lücken.`) : 'Verbunden.'; if (!offen) { radiert = false; const f = karteFertig; warte(0.7).then(() => f(true)); } } letzter = p; return; }
+  if (griff != null && radiert === 'drehen' && karteFertig) return drehZug(e); if (!letzter || !radiert || !karteFertig) return; const p = kp(e), nah = karte.amKlecks(p); if (Math.hypot(p.x - letzter.x, p.y - letzter.y) < 5) return;
+  if (radiert !== 'radieren') { const w = radiert === 'tuer' ? ['Strich', 'Striche', 'ein'] : ['Lücke', 'Lücken', 'eine'], fertig = radiert === 'tuer' ? 'Eine Tür!' : 'Verbunden.'; if (karte.amPfad(p)) { const offen = karte.zeichne(letzter, p); karte.male($('kartenbild')); klang.spiel('reiben'); $('kartentext').textContent = offen ? `Noch ${['', w[2], 'zwei', 'drei', 'vier'][offen]} ${w[offen === 1 ? 0 : 1]}.` : fertig; if (!offen) { radiert = false; const f = karteFertig; warte(0.7).then(() => f(true)); } } letzter = p; return; }
   if (nah) { const rest = karte.reibe(letzter, p); karte.male($('kartenbild')); klang.spiel('reiben'); $('kartentext').textContent = rest > 0.7 ? 'Es wird heller.' : 'Fast weg.'; if (rest < 0.3) { karte.raeumeRest(); karte.male($('kartenbild')); radiert = false; $('kartentext').textContent = 'Weg.'; const f = karteFertig; warte(0.7).then(() => f(true)); } } letzter = p;
 });
-addEventListener('pointerup', () => { letzter = null; });
+addEventListener('pointerup', () => { letzter = null; griff = null; });
 
 // ---------- Menü, Titel, Ende ----------
 const zeitText = (t) => new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -258,7 +284,7 @@ function menueZu() { an($('menue'), false); hud(); }
 function menue() {
   schliesse(); const p = $('menue').firstElementChild, zeile = (t, ...k) => { const z = el('div'); z.className = 'zeile'; const r = el('div'); r.className = 'reihe'; r.append(...k); z.append(el('span', t), r); return z; };
   const teile = [el('h2', 'Menü')];
-  for (let i = 1; i <= 3; i++) { const s = speicher.lies('platz' + i), k = [el('button', 'Sichern', () => { speicher.schreib('platz' + i, { ...spiel.sichere(), ort: null, spuren: welt.spuren.sichere(), zeit: Date.now() }); menue(); })]; if (s) k.push(el('button', 'Laden', () => { beginne(s); menueZu(); })); teile.push(zeile(`Spielstand ${i}: ${s ? zeitText(s.zeit) : 'leer'}`, ...k)); }
+  for (let i = 1; i <= 3; i++) { const s = speicher.lies('platz' + i), k = [el('button', 'Sichern', () => { speicher.schreib('platz' + i, { ...spiel.sichere(), ort: null, spuren: welt.spuren.sichere(), zeit: Date.now() }); menue(); })]; if (s) k.push(el('button', 'Laden', async () => { menueZu(); await beginne(s); })); teile.push(zeile(`Spielstand ${i}: ${s ? zeitText(s.zeit) : 'leer'}`, ...k)); }
   teile.push(zeile('Grafik', ...['niedrig', 'mittel', 'hoch'].map((g) => { const b = el('button', g, () => { option.grafik = g; option.einfach = false; speicher.schreib('optionen', option); sichere(); try { sessionStorage.setItem('insel-weiter', '1'); } catch { /* egal */ } location.reload(); }); b.classList.toggle('an', option.grafik === g); return b; })));
   teile.push(zeile('Ton', ...[true, false].map((t) => { const b = el('button', t ? 'an' : 'aus', () => { option.ton = t; klang.schalte(t); speicher.schreib('optionen', option); menue(); }); b.classList.toggle('an', option.ton === t); return b; })));
   teile.push(zeile('Stimmen', ...['laut', 'leise', 'aus'].map((t) => { const b = el('button', t, () => { option.stimmen = t; stimmen(); speicher.schreib('optionen', option); menue(); }); b.classList.toggle('an', option.stimmen === t); return b; })));
@@ -266,22 +292,25 @@ function menue() {
 }
 $('menue').onclick = (e) => { if (e.target === $('menue')) menueZu(); };
 
-function beginne(stand) { // lädt einen Stand in die laufende Welt
-  spiel.lade(stand); const [x, z] = stand.ort || welt.start, B = welt.figuren.bastian.obj; B.position.set(x, hoeheAn(x, z), z); B.rotation.y = 0; gang = null; gewaehlt = null; tascheAuf = false; zuvor = spiel.z.dinge.length; kameraName = 'total'; schwenk = schwenkZ = schwung = 0; Object.assign(zoom, { ziel: 1, neigZ: 0, folgt: false }); welt.zeige(spiel.z.merker); if (stand.spuren) welt.spuren.lade(stand.spuren); else { welt.spuren.lade([]); welt.alteSpuren(); } taschen(); sichere(); hud();
+async function beginne(stand) { // lädt einen Stand in die laufende Welt, notfalls mit Ortswechsel
+  gang = null; spiel.lade(stand); if (welt.name !== spiel.z.wo) { const v = $('vorhang'); v.firstElementChild.textContent = ''; an(v); v.classList.add('zu'); await ladeOrt(spiel.z.wo); v.classList.remove('zu'); an(v, false); }
+  stelleHin(stand.ort || welt.start, welt.name === 'strand' ? 0 : Math.PI); gewaehlt = null; tascheAuf = false; zuvor = spiel.z.dinge.length; kameraName = 'total'; schwenk = schwenkZ = schwung = 0; Object.assign(zoom, { ziel: 1, neigZ: 0, folgt: false }); welt.zeige(spiel.z.merker); if (stand.spuren && stand.ort) welt.spuren.lade(stand.spuren); else { welt.spuren.lade([]); welt.alteSpuren(); } taschen(); sichere(); hud();
 }
-async function neu() { spiel.neu(); spiel.z.spuren = undefined; beginne(spiel.sichere()); await tue(() => spiel.vorspann()); if (beruehrung || innerWidth < innerHeight) { an($('tipp')); await warte(6); an($('tipp'), false); } }
+async function neu() { spiel.neu(); spiel.z.spuren = undefined; await beginne(spiel.sichere()); await tue(() => spiel.vorspann()); if (beruehrung || innerWidth < innerHeight) { an($('tipp')); await warte(6); an($('tipp'), false); } }
 const stimmen = () => { klang.stimmlaut(option.stimmen === 'leise' ? 0.45 : 1); if (option.stimmen !== 'aus' && option.ton) klang.vorrat(Object.keys(aufnahmen)); };
-function start(weiter) { klang.schalte(option.ton); klang.starte(); stimmen(); an($('titel'), false); if (weiter) { beginne(weiter); if (!weiter.vorspann) tue(() => spiel.vorspann()); } else neu(); }
+async function start(weiter) { klang.schalte(option.ton); klang.starte(); stimmen(); an($('titel'), false); if (weiter) { await beginne(weiter); if (!spiel.z.besucht.includes(spiel.z.wo)) tue(() => spiel.vorspann()); } else neu(); }
 function endeZeigen() {
-  const p = $('ende').firstElementChild, a = spiel.logbuch.zuletzt, l = spiel.logbuch, u = el('ul'), n = Object.keys(daten.verlaeufe).filter((k) => !l.gesehen.includes(k)).length; sichere(); speicher.weg('auto');
-  for (const [k, v] of Object.entries(daten.verlaeufe)) { const li = el('li'); if (l.gesehen.includes(k)) { li.append(el('b', v.titel + (k === a ? ' (diesmal)' : '') + ': ')); li.append(v.satz); } else li.textContent = k === 'umweg' ? 'Ein Weg, den Bastian noch nicht gegangen ist' : 'Eine Antwort, die Bastian noch nicht gegeben hat'; u.append(li); }
+  const p = $('ende').firstElementChild, l = spiel.logbuch, jetzt = [l.zuletzt, spiel.z.merker.tuer], teile = []; let n = 0; sichere(); speicher.weg('auto');
+  for (const [kopf, liste, offen] of [['Vom Strand ins Dorf', daten.orte.strand.verlaeufe, (k) => (k === 'umweg' ? 'Ein Weg, den Bastian noch nicht gegangen ist' : 'Eine Antwort, die Bastian noch nicht gegeben hat')], ['Das Haus ohne Tür', daten.orte.dorf.verlaeufe, () => 'Eine Erklärung, die Hedda noch nicht gehört hat']]) {
+    const u = el('ul'); for (const [k, v] of Object.entries(liste)) { const li = el('li'); if (l.gesehen.includes(k)) { li.append(el('b', v.titel + (jetzt.includes(k) ? ' (diesmal)' : '') + ': ')); li.append(v.satz); } else { n++; li.textContent = offen(k); } u.append(li); } teile.push(el('h3', kopf), u);
+  }
   const r = el('div'); r.className = 'reihe'; r.append(el('button', 'Noch einmal spielen', () => { an($('ende'), false); neu(); }));
-  p.replaceChildren(el('h2', a === 'umweg' ? 'Bastian verschwindet im Wald' : 'Der Weg ins Dorf ist frei'), el('p', n ? `Hier endet die Testversion. ${n === 1 ? 'Ein weiterer Ausgang wartet' : `${['', '', 'Zwei', 'Drei'][n]} weitere Ausgänge warten`} noch, und jeder verändert die Insel anders.` : 'Hier endet die Testversion. Du kennst jetzt alle vier Wege vom Strand. Enno auch.'), u, r); an($('ende')); hud();
+  p.replaceChildren(el('h2', 'Auf zu Griets Lager'), el('p', n ? `Hier endet die Testversion. ${n === 1 ? 'Eine Möglichkeit wartet' : `${['', '', 'Zwei', 'Drei', 'Vier', 'Fünf'][n]} Möglichkeiten warten`} noch, und jede verändert die Insel anders.` : 'Hier endet die Testversion. Du hast alles gesehen, was man bisher behaupten kann. Enno hat es nachgemessen.'), ...teile, r); an($('ende')); hud();
 }
 
 // ---------- Schleife ----------
 let bildMs = 16, pr = 1, knapp = 0;
-function schritt(dt) {
+function schritt(dt) { if (laedt) return;
   ganzeZeit += dt; uhr(dt); if (!welt) return; laufe(dt); const pegel = redner ? klang.pegel() : null; for (const [n, f] of Object.entries(welt.figuren)) { f.redet += ((redner === n ? 1 : 0) - f.redet) * Math.min(1, dt * 10); f.pegel = redner === n ? pegel : null; } welt.st.redet = redner === 'fels'; welt.st.pegel = pegel;
   welt.bewege(dt); if (gang) { welt.figuren.bastian.obj.updateMatrixWorld(true); welt.figuren.bastian.schritte(tritt); } kamera(dt); if (test) { kam.updateMatrixWorld(); szene.updateMatrixWorld(); } markenZeichnen();
 }
@@ -289,7 +318,16 @@ function groesse() { R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, fal
 // Hat die Grafikkarte aufgegeben, geht es nach einem Tipp am letzten Speicherpunkt weiter
 function neustart() { option.einfach = true; speicher.schreib('optionen', option); R.setAnimationLoop(null); an($('titel')); an($('titelknoepfe'), false); const l = $('laden'); an(l); l.replaceChildren(el('span', 'Die Grafik ist ausgestiegen. Dein Spielstand ist noch da. '), el('button', 'Weiterspielen', () => { try { sessionStorage.setItem('insel-weiter', '1'); } catch { /* egal */ } location.reload(); })); }
 let alt = 0;
+// Baut einen Ort auf und räumt den alten weg, damit immer nur einer im Speicher liegt
+async function ladeOrt(name) {
+  laedt = true; const vorher = szene, neu = new THREE.Scene(); neu.background = new THREE.Color(0x0b1230); if (vorher) welt = null; szene = neu;
+  if (vorher) { vorher.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const w of Object.values(m)) if (w?.isTexture) w.dispose(); m.dispose(); } if (o.isInstancedMesh) o.dispose(); if (o.isLight) o.dispose?.(); }); vorher.environment?.dispose(); vorher.clear(); }
+  const w = await bauten[name](neu, option.grafik); w.name = name; hoeheAn = w.hoehe; w.belegt = belegung(neu, w.hoehe, [w.boden, ...(w.beweglich || []), ...Object.values(w.figuren).map((f) => f.obj)]); welt = w; kameraName = 'total'; schwenk = schwenkZ = schwung = 0; Object.assign(zoom, { z: 1, ziel: 1, neig: 0, neigZ: 0, folgt: false }); stelleHin(w.start); kamera(0, true);
+  // Auch das übersetzen, was erst später auftaucht, sonst stockt das Bild mitten im Spiel
+  w.allesZeigen(true); await R.compileAsync(neu, kam).catch(() => {}); R.render(neu, kam); w.allesZeigen(false); R.render(neu, kam); alt = performance.now(); bildMs = 16; laedt = false;
+}
 function bild(t) {
+  if (laedt) return;
   const roh = (t - alt) / 1000; alt = t; const dt = Math.min(0.05, Math.max(0, roh)); schritt(dt); R.render(szene, kam);
   if (roh > 0 && roh < 0.5) { bildMs += (roh * 1000 - bildMs) * 0.03; knapp = bildMs > 34 ? knapp + roh : 0; if (knapp > 3 && pr > 0.75) { pr = Math.max(0.75, pr * 0.82); knapp = 0; bildMs = 16; groesse(); } } // zu langsam: Auflösung senken
 }
@@ -300,16 +338,13 @@ async function los() {
   const einfach = frage.has('webgl') || !!option.einfach; if (option.einfach) document.querySelector('.fuss').textContent += ', einfacher Grafikweg nach einem Aussetzer';
   R = new THREE.WebGPURenderer({ canvas: $('bild'), antialias: option.grafik !== 'niedrig', forceWebGL: einfach }); await R.init();
   R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.12; R.shadowMap.enabled = option.grafik !== 'niedrig'; R.shadowMap.type = THREE.PCFShadowMap;
-  szene = new THREE.Scene(); szene.background = new THREE.Color(0x0b1230); kam = new THREE.PerspectiveCamera(40, 1, 0.1, 400);
-  const { hoehe } = await import('./welt/strand.js'); hoeheAn = hoehe; welt = await baueStrand(szene, option.grafik);
-  pr = test ? 1 : Math.min(devicePixelRatio || 1, { niedrig: 1.25, mittel: 1.6, hoch: 2.25 }[option.grafik]); groesse(); addEventListener('resize', () => { groesse(); kamera(0, true); });
-  spiel = new Spiel(daten, buehne, speicher.lies('logbuch')); klang.schalte(option.ton); kamera(0, true);
-  // Auch das übersetzen, was erst später auftaucht, sonst stockt das Bild mitten im Spiel
-  welt.allesZeigen(true); await R.compileAsync(szene, kam).catch(() => {}); R.render(szene, kam); welt.allesZeigen(false); R.render(szene, kam); bereit = true;
+  kam = new THREE.PerspectiveCamera(40, 1, 0.1, 400); pr = test ? 1 : Math.min(devicePixelRatio || 1, { niedrig: 1.25, mittel: 1.6, hoch: 2.25 }[option.grafik]); groesse(); addEventListener('resize', () => { groesse(); if (!laedt) kamera(0, true); });
+  spiel = new Spiel(daten, buehne, speicher.lies('logbuch')); klang.schalte(option.ton); await ladeOrt(speicher.lies('auto')?.wo || daten.erster); bereit = true;
+  document.querySelector('.fuss').textContent = `Testversion ${VERSION}, Grafik über ${R.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL'}`;
   const verloren = R.onDeviceLost; R.onDeviceLost = (i) => { verloren.call(R, i); if (i.reason !== 'destroyed') neustart(); };
   let auto = speicher.lies('auto'); if (auto?.fertig) auto = null; let direkt = false; try { direkt = sessionStorage.getItem('insel-weiter'); sessionStorage.removeItem('insel-weiter'); } catch { /* egal */ }
   const k = $('titelknoepfe'); if (auto) k.append(el('button', 'Weiterspielen', () => start(auto))); k.append(el('button', 'Neues Spiel', () => start(null))); an($('laden'), false); an(k); if (direkt && auto) start(auto);
   if (!test) R.setAnimationLoop(bild);
-  window.__spiel = { VERSION, get stimmen() { return gesprochen; }, get pegel() { return klang.pegel(); }, schritt, male: () => R.render(szene, kam), ort: bildort, treffer, get zustand() { return spiel.z; }, get logbuch() { return spiel.logbuch; }, get beschaeftigt() { return beschaeftigt; }, info: () => ({ webgpu: !!R.backend.isWebGPUBackend, dreiecke: R.info.render.triangles, aufrufe: R.info.render.drawCalls, baum: welt.dreieckeBaum, ms: bildMs, pr }), bastian: () => welt.figuren.bastian.obj.position.toArray(), klecks: karte.klecksOrt, pfadPunkte: karte.pfadPunkte, get blick() { return kw.a; }, get gedreht() { return schwenkZ; }, dreh: (w) => { zurueck = false; schwenkZ = w; }, kam, welt, zoom };
+  window.__spiel = { VERSION, get stimmen() { return gesprochen; }, get pegel() { return klang.pegel(); }, schritt, male: () => R.render(szene, kam), ort: bildort, treffer, get zustand() { return spiel.z; }, get logbuch() { return spiel.logbuch; }, get beschaeftigt() { return beschaeftigt; }, info: () => ({ webgpu: !!R.backend.isWebGPUBackend, dreiecke: R.info.render.triangles, aufrufe: R.info.render.drawCalls, baum: welt.dreieckeBaum, ms: bildMs, pr }), bastian: () => welt.figuren.bastian.obj.position.toArray(), klecks: karte.klecksOrt, pfadPunkte: karte.pfadPunkte, get laedt() { return laedt; }, get blick() { return kw.a; }, get gedreht() { return schwenkZ; }, dreh: (w) => { zurueck = false; schwenkZ = w; }, kam, get welt() { return welt; }, zoom };
 }
 los().catch((e) => { console.error(e); fehler(e); });

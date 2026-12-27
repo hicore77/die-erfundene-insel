@@ -72,20 +72,15 @@ export function baueRingsum(c) {
   // ---- Flaschenpost ----
   { const glas = mat({ color: 0x3f8a5c, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.55 }), g = G(netz(drehkoerper([[0, 0], [0.1, 0], [0.115, 0.03], [0.115, 0.3], [0.05, 0.4], [0.04, 0.52], [0.05, 0.53], [0.05, 0.56], [0.035, 0.56]], 20), glas), netz(rohr(0.036, 0.034, 0.08, 10), holz, 0, 0.58, 0), netz(rohr(0.045, 0.045, 0.3, 10), mat({ color: 0xf0e2bd }), 0.02, 0.19, 0, 0, 0, 0.12)), a = G(g); g.scale.setScalar(1.25); g.rotation.set(0.25, 0, 1.05); setze(a, -6.3, 10.6, 0.7, 0.08); fertig(a); ziel('flasche', 1.2, 0.8, 0.9, -0.3, 0.2, 0, [-5.3, 10.2], a); }
 
-  // ---- Berg mit echten Höhenlinien ----
+  // ---- Bewaldeter Berg im Rücken des Strandes ----
   { const g = new THREE.CylinderGeometry(3, 44, 34, niedrig ? 48 : 90, niedrig ? 16 : 34, false), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i) + 17, z = p.getZ(i), a = Math.atan2(z, x), t = y / 34, f = 1 + 0.16 * Math.sin(a * 3 + 1) * (1 - t * 0.6) + 0.09 * Math.sin(a * 7 + t * 4) + 0.04 * Math.sin(a * 17 + t * 9), q = Math.pow(1 - t, 0.35) * 0.25 + 0.75; p.setXYZ(i, x * f * q, y + 0.6 * Math.sin(a * 5 + t * 6), z * f * q); } g.computeVertexNormals();
-    const m = mat({ roughness: 1 }), y = positionWorld.y.add(mx_noise_float(positionWorld.mul(0.09)).mul(1.1)), n = mx_noise_float(positionWorld.mul(0.55)).mul(0.5).add(0.5), linie = smoothstep(0.075, 0.045, fract(y.div(4.6)).sub(0.5).abs()), strich = smoothstep(-0.55, -0.35, sin(positionWorld.x.mul(1.1).add(positionWorld.y.mul(3)))); m.colorNode = mix(mix(vec3(0.03, 0.06, 0.028), vec3(0.085, 0.13, 0.05), n), vec3(0.95, 0.86, 0.62), linie.mul(strich.mul(0.35).add(0.65)).mul(0.85)); m.emissiveNode = vec3(0.2, 0.17, 0.11).mul(linie);
-    const b = new THREE.Mesh(g, m); b.position.set(-22, 3, 84); b.raycast = () => {}; szene.add(b);
-    // Höhenzahlen: vom Strand aus gesehen genau auf die Linien gesetzt
-    b.updateMatrixWorld(true); const strahl = new THREE.Raycaster(), auge = new THREE.Vector3(0.5, 3.7, 9.8), richtung = new THREE.Vector3(), treffer = [];
-    [['50', 11.5, 3.66], ['100', 16.1, 3.575], ['200', 20.7, 3.52]].forEach(([t, h, w]) => { let o = null; for (let n = 0; n < 0.7 && !o; n += 0.004) { strahl.set(auge, richtung.set(Math.sin(w) * Math.cos(n), Math.sin(n), -Math.cos(w) * Math.cos(n))); treffer.length = 0; THREE.Mesh.prototype.raycast.call(b, strahl, treffer); treffer.sort((x, y) => x.distance - y.distance); if (treffer[0]?.point.y > h + 0.9) o = treffer[0].point.clone(); } if (!o) return;
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: malen(192, 96, (q) => { q.font = '72px "IM Fell", serif'; q.textAlign = 'center'; q.fillStyle = '#f4e6ba'; q.shadowColor = '#0c140c'; q.shadowBlur = 10; q.fillText(t, 96, 72); q.fillText(t, 96, 72); }), transparent: true, depthWrite: false, fog: false })); o.sub(auge).multiplyScalar(0.96).add(auge); s.position.copy(o); s.scale.set(5.4, 2.7, 1); s.raycast = () => {}; szene.add(s); });
-    ziel('berg', 46, 32, 1, -20, 21, 62, [-1.2, 15.2]); }
+    const m = mat({ roughness: 1 }), n = mx_noise_float(positionWorld.mul(0.55)).mul(0.5).add(0.5), gross = mx_noise_float(positionWorld.mul(0.12)).mul(0.5).add(0.5); m.colorNode = mix(vec3(0.022, 0.05, 0.026), vec3(0.085, 0.13, 0.05), n.mul(0.6).add(gross.mul(0.4)));
+    const b = new THREE.Mesh(g, m); b.position.set(-22, 3, 84); b.raycast = () => {}; szene.add(b); }
 
   // Ruhendes zusammenfassen; die Klickflächen bleiben eigene Netze
   const felder = new Set(Object.values(c.ziele).map((z) => z.netz)); for (const g of ruhend) { const k = []; g.traverse((o) => { if (felder.has(o)) k.push(o); }); k.forEach((o) => szene.attach(o)); } szene.add(...verschmelze(ruhend.map((g) => [g])).children); ruhend.forEach((g) => g.removeFromParent());
 
-  return {
+  return { beweglich: [krabbe],
     pfadZeigen, astDa: (x) => { c.ast.visible = x; }, astLiegt: () => c.ast.visible,
     gag(n) { if (n === 'krabbe') { kGag++; kT = 0; } },
     bewege(t, dt) { for (const f of regungen) f(t, dt); }

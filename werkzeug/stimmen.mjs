@@ -1,12 +1,12 @@
 // Nimmt fehlende Sätze mit Fish Audio auf (KOSTENPFLICHTIG, etwa 15 $ je Million Zeichen) und legt sie in material/stimmen ab.
-// Aufruf: node werkzeug/stimmen.mjs [--los] [--roh ordner] [--neu schlüssel,schlüssel]   Ohne --los wird nur gezählt.
+// Aufruf: node werkzeug/stimmen.mjs [--los] [--roh ordner] [--neu schlüssel,schlüssel] [--nur schlüssel,schlüssel]   Ohne --los wird nur gezählt.
 // Der Schlüssel kommt aus FISH_AUDIO_KEY und gehört nie in dieses Repository. Braucht ffmpeg.
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { execFileSync } from 'node:child_process';
-import * as strand from '../src/daten/strand.js'; import { alleSaetze } from '../src/daten/sprechtext.js'; import { NEIN } from '../src/logik.js'; import { stimmen, regie } from './regie.mjs';
-const arg = (n) => { const i = process.argv.indexOf(n); return i < 0 ? '' : process.argv[i + 1]; }, roh = arg('--roh') || fs.mkdtempSync(path.join(os.tmpdir(), 'stimmen-')), neu = arg('--neu').split(',');
-const ziel = 'material/stimmen', saetze = alleSaetze(strand, NEIN); fs.mkdirSync(ziel, { recursive: true }); fs.mkdirSync(roh, { recursive: true });
-const wort = (k, w, t) => `[${regie[k] || stimmen[w].art}] ${t.replace(/[()„“]/g, '')}`, wavVon = (k) => path.join(roh, k + '.wav');
-const offen = [...saetze].filter(([k]) => neu.includes(k) || (!fs.existsSync(`${ziel}/${k}.mp3`) && !fs.existsSync(wavVon(k)))), bytes = offen.reduce((s, [k, [w, t]]) => s + Buffer.byteLength(wort(k, w, t)), 0);
+import * as kapitel from '../src/daten/kapitel1.js'; import { kapitelSaetze } from '../src/daten/sprechtext.js'; import { NEIN } from '../src/logik.js'; import { stimmen, regie } from './regie.mjs';
+const arg = (n) => { const i = process.argv.indexOf(n); return i < 0 ? '' : process.argv[i + 1]; }, roh = arg('--roh') || fs.mkdtempSync(path.join(os.tmpdir(), 'stimmen-')), neu = arg('--neu').split(','), nur = arg('--nur').split(',').filter(Boolean);
+const ziel = 'material/stimmen', saetze = kapitelSaetze(kapitel, NEIN); fs.mkdirSync(ziel, { recursive: true }); fs.mkdirSync(roh, { recursive: true });
+const wort = (k, w, t) => `[${regie[k] || stimmen[w].art}] ${t.replace(/[()„“]/g, '').replace(/ Fußnote:/g, ` ${stimmen[w].beiseite || ''} Fußnote:`)}`, wavVon = (k) => path.join(roh, k + '.wav');
+const offen = [...saetze].filter(([k]) => (!nur.length || nur.includes(k)) && (neu.includes(k) || (!fs.existsSync(`${ziel}/${k}.mp3`) && !fs.existsSync(wavVon(k))))), bytes = offen.reduce((s, [k, [w, t]]) => s + Buffer.byteLength(wort(k, w, t)), 0);
 console.log(`${saetze.size} Sätze, davon ${offen.length} aufzunehmen, rund ${(bytes * 15e-6).toFixed(3)} $`); for (const k of Object.keys(regie)) if (!saetze.has(k)) console.warn('Regie ohne Satz:', k);
 if (!process.argv.includes('--los')) process.exit();
 const schlange = [...offen];
