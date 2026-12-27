@@ -1,4 +1,4 @@
-// Bastian, Enno und Kuno: eigene 3D-Figuren mit Skelett. Die Bewegungen (gehen, stehen, reden) stecken in den Modelldateien und werden weich gemischt.
+// Bastian, Enno, Hedda, Kuno, Griet, Bodo und Fiete: eigene 3D-Figuren mit Skelett. Die Bewegungen (gehen, stehen, reden) stecken in den Modelldateien und werden weich gemischt.
 import * as THREE from 'three';
 import { netz, rohr, mat, malen, modellMitBewegung, schatten, klemme } from './grund.js';
 import { haengeTascheUm } from './tasche.js';
@@ -61,6 +61,9 @@ export async function enno() {
   for (let i = 0; i < 10; i++) latte.add(netz(rohr(0.024, 0.024, 0.22, 10), i % 2 ? dunkel : hell, 0, 0.05 + i * 0.22, 0)); latte.position.set(0.62, 0, 0.12); latte.rotation.z = -0.05; f.obj.add(schatten(latte)); return f;
 }
 export async function hedda() { return new Figur(await modellMitBewegung('hedda'), { groesse: 0.99, start: 0.35 }); }
+export async function griet() { return new Figur(await modellMitBewegung('griet'), { groesse: 1, start: 0.1 }); }
+export async function bodo() { return new Figur(await modellMitBewegung('bodo'), { groesse: 1, start: 0.65 }); }
+export async function fiete() { return new Figur(await modellMitBewegung('fiete'), { groesse: 1, start: 0.45 }); }
 export async function kuno() { const f = new Figur(await modellMitBewegung('kuno'), { groesse: 1, start: 0.8 }); f.fest = true; return f; } // fest: sitzt in der Kasse und dreht sich nicht um
 
 // Weicher Bodenschatten für die niedrige Grafikstufe

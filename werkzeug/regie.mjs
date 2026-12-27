@@ -6,7 +6,11 @@ export const stimmen = {
   fels: { id: '52c4b7e78af343d7aed558478a19e6cb', name: 'Jens', art: 'gemächlich, mürrisch', filter: 'asetrate=44100*0.8,aresample=44100,atempo=1.12,aecho=0.8:0.5:28:0.22' },
   hedda: { id: 'b5b77e8422b948efbf13be1e567a406c', name: 'Amelie (Fish Official)', art: 'herzlich, verschmitzt', beiseite: '[beiseite, trocken]' },
   hier: { id: '970654b23d4b41f4bb2fd6ba838e3259', name: 'Gute-Nacht-Geschichte', art: 'todmüde, sanft, höflich', filter: 'asetrate=44100*0.9,aresample=44100,atempo=1.05' },
-  gast: { id: '2c96d68b356b422a8c7036e75a042112', name: 'Thomas', art: 'aufgeregt, pflichtbewusst', filter: 'asetrate=44100*1.08,aresample=44100' }
+  gast: { id: '2c96d68b356b422a8c7036e75a042112', name: 'Thomas', art: 'aufgeregt, pflichtbewusst', filter: 'asetrate=44100*1.08,aresample=44100' },
+  griet: { id: '752206d5d12d4f6d9ce03862c32e9687', name: 'Katharina', art: 'geschäftstüchtig, resolut, trocken', filter: 'asetrate=44100*0.95,aresample=44100,atempo=1.06' },
+  bodo: { id: 'b992c12a6259446ca8777d773e0dabd9', name: 'Maximilian', art: 'gemütlich, trocken, unbeeindruckt' },
+  fiete: { id: '164f91694aef42509dc9ba1b7f8e2c7e', name: 'Markus', art: 'elend, seekrank, höflich', filter: 'asetrate=44100*1.05,aresample=44100,atempo=0.98' },
+  echo: { id: '6d94fdb513734653adb6b86356ffa9d4', name: 'Marius', art: 'gelangweilt, trocken', filter: 'asetrate=44100*0.93,aresample=44100,atempo=1.05,highpass=f=220,apad=pad_dur=1.1,aecho=0.75:0.6:260|520|800:0.42|0.24|0.12' }
 };
 // Schlüssel des Satzes: wie er gespielt wird. Alle anderen bekommen die Grundart der Figur.
 export const regie = {
@@ -35,5 +39,19 @@ export const regie = {
   'bastian-1cse1dd': 'flüsternd, schuldbewusst', 'bastian-sstvy9': 'flüsternd, schuldbewusst', 'bastian-14j9wiu': 'beschwipst, benommen', 'bastian-1uivcrx': 'elend, gepresst', 'bastian-1lej1bp': 'angewidert, langsam', 'bastian-nbus1v': 'tapfer, höflich', 'bastian-1mjivw4': 'höflich, unsicher', 'bastian-ske03g': 'geduldig, verwirrt',
   'bastian-1oq1jwp': 'immer müder, gähnend', 'bastian-13zf56j': 'zerknirscht', 'bastian-dw918s': 'verlegen', 'bastian-1cpzhk3': 'übertrieben selbstsicher', 'bastian-8dtpql': 'betont beiläufig', 'bastian-1rvzl6d': 'beunruhigt', 'bastian-lt1izt': 'nachdenklich, beunruhigt', 'bastian-1necxgu': 'beruhigend, langsam',
   'bastian-jbxjhk': 'leise, amüsiert', 'bastian-3kjlp': 'leise, amüsiert', 'bastian-ndq8te': 'flüsternd', 'bastian-tz0cz': 'leise, gerührt', 'hedda-hg5e7a': 'begeistert', 'hedda-18317vf': 'laut, streng', 'hedda-1qc31ph': 'laut, streng', 'hedda-crxftm': 'verschwörerisch',
-  'hedda-1j8xi19': 'lauernd', 'hedda-12iwio7': 'verblüfft', 'hedda-shab6u': 'mitleidig, lachend', 'hedda-8htp60': 'lauschend, verblüfft', 'hedda-1k2lw6j': 'stolz, laut', 'hedda-yky51w': 'gerührt'
+  'hedda-1j8xi19': 'lauernd', 'hedda-12iwio7': 'verblüfft', 'hedda-shab6u': 'mitleidig, lachend', 'hedda-8htp60': 'lauschend, verblüfft', 'hedda-1k2lw6j': 'stolz, laut', 'hedda-yky51w': 'gerührt',
+  // Griets Lager
+  'griet-1a5p44f': 'laut rufend, streng', 'griet-1mp946p': 'trocken, kurz', 'griet-y44ry8': 'begeistert, geschäftig', 'griet-1d018wp': 'zufrieden, eilig', 'griet-1v2gdvh': 'laut, empört', 'griet-1irw5u': 'laut, drohend', 'griet-gjz97o': 'laut, empört', 'griet-19in69r': 'laut rufend',
+  'griet-w6cgg8': 'laut rufend, misstrauisch', 'griet-93rt88': 'anerkennend', 'griet-e4cdoa': 'laut, streng', 'griet-6uz3dx': 'laut, streng', 'griet-rmeb4b': 'laut rufend, trotzig', 'griet-xykbdj': 'grimmig', 'griet-1y56l37': 'laut, empört', 'griet-18b775z': 'laut rufend',
+  'griet-yretke': 'langsam begreifend', 'griet-1mlovug': 'gekränkt', 'griet-5upbbp': 'lauernd, scharf', 'griet-pwlcbb': 'fassungslos', 'griet-j3egr2': 'fassungslos, langsam', 'griet-st75bk': 'fassungslos, dann bissig', 'griet-1jv3971': 'verschwörerisch, trocken', 'griet-ibaqhr': 'schwungvoll, geschäftstüchtig',
+  'griet-1cwfprj': 'skeptisch', 'griet-5h05ca': 'verwundert', 'griet-1s38rya': 'verblüfft', 'griet-vhom2v': 'prüfend, spitz', 'griet-1r0d8av': 'betont überzeugt', 'echo-17ji8yd': 'gequetscht', 'echo-1lagsg': 'genervt', 'echo-y4hjl4': 'höflich, gelangweilt',
+  'echo-1mz16cy': 'patzig', 'echo-1mxwuxz': 'trocken', 'echo-16gf2pp': 'laut, schadenfroh', 'echo-1f55r8y': 'hektisch, dann gequetscht', 'bodo-1128fpk': 'zufrieden, gemütlich', 'bodo-c6sllk': 'abwehrend, gemütlich', 'bodo-4crdb7': 'laut, gemütlich empört', 'bodo-omxvpp': 'stolz, zufrieden',
+  'bodo-1wdz9fo': 'stolz', 'bodo-1pr587l': 'begeistert', 'bodo-18agsor': 'kurz, trocken', 'bodo-189st6e': 'kurz, trocken', 'bodo-olkows': 'trocken', 'fiete-1u7u562': 'gut gelaunt, laut', 'fiete-m0j6ks': 'panisch, übel', 'fiete-49j03c': 'gerührt, staunend',
+  'fiete-34idzk': 'ungläubig, immer glücklicher', 'fiete-mncqfn': 'glücklich, staunend', 'fiete-1npr2z7': 'erleichtert, noch flau', 'fiete-18tto3p': 'panisch, übel', 'fiete-ns4h2g': 'ängstlich, übel', 'fiete-13a2aau': 'genießerisch', 'fiete-nyswhu': 'hoffnungsvoll', 'fiete-99ei39': 'panisch, leise',
+  'fiete-1bbfvkq': 'übel, leise', 'fiete-1a9hzxh': 'panisch', 'fiete-795rc0': 'ungläubig, glücklich', 'fiete-r0amr3': 'panisch, abbrechend', 'fiete-q5d56y': 'feierlich, dann plötzlich übel', 'fiete-1lycbnk': 'gepresst, übel', 'enno-1lh2mtj': 'laut, streng', 'enno-z2thgi': 'stockend, immer aufgeregter',
+  'enno-1fnukuf': 'überglücklich, laut', 'enno-m69txh': 'empört, dann neugierig', 'enno-1yk0hii': 'zufrieden', 'enno-1cirg72': 'selig', 'enno-1jitnvi': 'verzweifelt', 'enno-1ee0pbs': 'gerührt', 'enno-dz0ky': 'entsetzt', 'bastian-1alnmos': 'flüsternd, schuldbewusst',
+  'bastian-1u8vp8p': 'laut rufend', 'bastian-ucx059': 'laut rufend', 'bastian-141ceu4': 'laut rufend', 'bastian-g08yyg': 'laut rufend', 'bastian-5iykdu': 'laut rufend', 'bastian-ywbrx': 'schmerzhaft, dann trocken', 'bastian-78yp9v': 'auffordernd, wie zu einem Vogel', 'bastian-32ehzb': 'angewidert, abbrechend',
+  'bastian-1na1o2i': 'flüsternd, listig', 'bastian-1h4tzca': 'flüsternd, nachdenklich', 'bastian-1durw47': 'flüsternd, listig', 'bastian-17gdhiz': 'übertrieben selbstsicher', 'bastian-10j7f4y': 'betont beiläufig', 'bastian-1bfgxis': 'zerknirscht', 'bastian-k43xwz': 'kleinlaut', 'bastian-15nmim6': 'übertrieben selbstsicher',
+  'bastian-1uslbnm': 'feierlich, dann enttäuscht', 'bastian-1ntr70o': 'verblüfft', 'bastian-sra1lr': 'aufgeregt, dann beunruhigt', 'bastian-16lo0et': 'beunruhigt, leise', 'bastian-snbul4': 'beunruhigt', 'bastian-an7syk': 'beunruhigt, leise', 'hedda-1il3b6d': 'begeistert', 'hedda-ijvvmk': 'aufgeregt, laut',
+  'hedda-13rcjjj': 'verblüfft', 'hedda-shxzy0': 'verblüfft, begeistert', 'hedda-cpcp96': 'lachend'
 };

@@ -220,7 +220,7 @@ export const dinge = {
       { tue: [['sag', 'bastian', 'Quer über dem Weg liegt ein Arm, so dick wie ein Mast. Er gehört dem Sänger. Er dirigiert damit.']] }
     ],
     nutzen: [
-      { wenn: { seeFrei: true }, tue: [['ende']] },
+      { wenn: { seeFrei: true }, tue: [['ort', 'lager', 'ufer']] },
       { reihum: [
         [['gag', 'takt'], ['sag', 'bastian', 'Eins, zwei, und bei drei schlägt der Arm auf den Weg. Ich wollte bei zwei hinüber. Es war dann doch schon drei.']],
         [['gag', 'takt'], ['sag', 'hier', 'Vorsicht, hier kommt der Refrain!'], ['sag', 'bastian', 'Solange er wach ist, komme ich da nicht vorbei.']]

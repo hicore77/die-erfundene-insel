@@ -1,8 +1,9 @@
-// Spielt alle vier Wege vom Strand ins Dorf und dort alle drei Erklärungen für das Haus ohne Tür und am Kaffeesee alle drei Antworten im echten Browser mit Klicks (PC) und Berührungen (iPad, Handy) von Anfang bis Ende durch.
+// Spielt alle vier Wege vom Strand ins Dorf und dort alle drei Erklärungen für das Haus ohne Tür und am Kaffeesee und in Griets Lager je alle drei Antworten im echten Browser mit Klicks (PC) und Berührungen (iPad, Handy) von Anfang bis Ende durch.
 // Die Bildschleife steht still, der Test stellt die Spieluhr. Aufruf: node test/durchspielen.mjs [pc|ipad|handy|handyquer] [1|2|3|4|5|6|7] [--bilder]
 // Durchgang 5 spielt eigene Ausreden mit einer nachgestellten KI durch, samt Nachfrage, Ausfall und Abbruch.
 // Durchgang 6 lässt den weißen Fleck erfinden: mit Nachbessern, Neuladen, Hilfe bis zum Ziel, danach Ausfall, Abbruch und Umkehren.
 // Durchgang 7 beginnt über die Abkürzung am Kaffeesee, löst ihn dreimal und lädt dazwischen neu.
+// Durchgang 8 beginnt über die Abkürzung in Griets Lager und überquert die Schlucht auf alle drei Arten.
 // Die Durchgänge laufen unabhängig voneinander; bis zu vier gleichzeitig
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
@@ -10,7 +11,7 @@ import { starte } from '../werkzeug/server.mjs';
 import { vorrat } from '../src/daten/fleck.js';
 
 const geraete = { pc: { w: 1280, h: 800, g: 'mittel' }, ipad: { w: 820, h: 1180, touch: true, g: 'mittel' }, handy: { w: 390, h: 844, touch: true, g: 'niedrig' }, handyquer: { w: 844, h: 390, touch: true, g: 'niedrig' } };
-const wunsch = process.argv.slice(2).filter((a) => geraete[a]), teile = process.argv.slice(2).filter((a) => /^[1-7]$/.test(a)).map(Number), bilder = process.argv.includes('--bilder');
+const wunsch = process.argv.slice(2).filter((a) => geraete[a]), teile = process.argv.slice(2).filter((a) => /^[1-8]$/.test(a)).map(Number), bilder = process.argv.includes('--bilder');
 const programm = [process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => p && fs.existsSync(p));
 const server = await starte(0), adresse = `http://localhost:${server.address().port}/?test&webgl`;
 const browser = await chromium.launch({ executablePath: programm, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -87,11 +88,22 @@ async function spiele(name, teil) {
     await uhr(0.3); pruefe(await sichtbar('#kartenblick'), 'Karte öffnet nicht zum Radieren'); await imBild('.kartenrahmen'); await bild('karte-kaff');
     for (let i = 0; i < 4; i++) { const m = await p.evaluate((k) => __spiel.buchstabe(k), i); await ziehe(Array.from({ length: 13 }, (_, k) => [m.x + (k % 2 ? 40 : -40), m.y - 72 + k * 12]), 4); await p.mouse.up(); } await uhr(1.2); await bisRuhe(); pruefe((await merker()).kaff, 'KAFF steht noch da');
   };
-  // Seile holen, am Wegweiser vorbei zum Kaffeesee und von dort zu Griet: Ende der Testversion
-  async function zuGriet(tuer, see = 'heilwasser') {
-    pruefe((await merker()).tuerOffen, 'Tür fehlt: ' + tuer); await uhr(2.5); await bild('tuer-' + tuer); await mach('vorrat', 1); pruefe((await dinge()).includes('seil'), 'Seile fehlen'); await reise('griet', 'see'); await amSee(see); await zumEnde(see); pruefe((await p.evaluate(() => __spiel.logbuch.gesehen)).includes(tuer), 'Logbuch kennt die Tür nicht');
+  // Eine der drei Antworten auf „Warum hört der Weg auf?“, danach das Rätsel dazu
+  async function amLager(antwort) {
+    await bild('lager'); await mach('kreuzweg', 1); pruefe(!(await sichtbar('#ende')), 'Schlucht ist von selbst offen'); let n = 0;
+    await mach('griet', 1, ['Gehen wir', { bruecke: 'noch eine Brücke', faehre: 'verkehrt eine Fähre', hosentasche: 'in meiner Hosentasche' }[antwort]], async (t) => { if (t === 'wahl' && n++ === 1) await bild('lager-frage'); });
+    pruefe((await merker()).knick === antwort, 'Antwort nicht gemerkt'); await uhr(2.5); await bild('lager-' + antwort);
+    const hat = async (x) => (await dinge()).split(',').includes(x), kohle = async () => { if (!(await hat('kohle'))) await mach('feuer', 1); pruefe(await hat('kohle'), 'Kohle fehlt'); };
+    if (antwort === 'bruecke') { await mach('bruecke', 1); pruefe(!(await sichtbar('#ende')), 'Brücke ohne Abnahme offen'); await mach('bodo', 1, ['abgenommen', 'nicht aufhalten']); pruefe(await hat('antrag'), 'Antrag fehlt'); await reise('dorfweg', 'dorf'); await mach('briefkasten', 'antrag'); pruefe((await merker()).ennoDa, 'Enno kommt nicht'); await bild('dorf-antrag'); await reise('griet', 'lager'); pruefe((await merker()).gemessen, 'Enno misst nicht'); await bild('lager-enno'); await kohle(); await mach('bauplan', 'kohle', undefined, async (t) => { if (t.startsWith('Ein Wort davor')) { await uhr(1); await bild('lager-bauplan'); } }); }
+    if (antwort === 'faehre') { await mach('gondel', 1); await mach('plane', 1); await kohle(); await nimmAusTasche('kohle'); await nimmAusTasche('segeltuch'); await bisRuhe(); pruefe(await hat('horizont'), 'Horizont fehlt: ' + await dinge()); await mach('gondel', 'horizont'); await uhr(1.5); await bild('lager-horizont'); if (!(await hat('zwieback'))) await mach('proviant', 1); await mach('fiete', 'zwieback'); }
+    if (antwort === 'hosentasche') { await reise('dorfweg', 'dorf'); await mach('hedda', 1, ['Bügeleisen leihen', 'schaue mich noch um']); pruefe(await hat('eisen'), 'Eisen fehlt'); await uhr(1); await bild('dorf-eisen'); await reise('griet', 'lager'); await mach('feuer', 'eisen'); await mach('plane', 1); await mach('kartentisch', 1); pruefe(!(await sichtbar('#kartenblick')), 'Bügeln ging mit trockenem Tuch'); await mach('regenfass', 'segeltuch'); await mach('kartentisch', 'karte'); await uhr(0.3); pruefe(await sichtbar('#kartenblick'), 'Karte öffnet nicht zum Bügeln'); await imBild('.kartenrahmen'); await bild('karte-buegeln'); const l = await p.evaluate(() => __spiel.knickPunkte()); await ziehe(l.slice(0, 13), 3); await bild('karte-dampf'); await p.mouse.up(); await ziehe(l.slice(12), 3); await p.mouse.up(); await uhr(1.4); await bisRuhe(); }
+    pruefe((await merker()).knickFrei, 'Schlucht ist noch zu: ' + antwort); await uhr(3); await bild('lager-frei-' + antwort);
   }
-  const zumEnde = async (see) => { await mach('uferweg', 1); await uhr(1); await bild('ende-' + see); pruefe(await sichtbar('#ende'), 'kein Ende'); await imBild('#ende .papier'); pruefe((await p.evaluate(() => __spiel.logbuch.gesehen)).includes(see), 'Logbuch kennt den See nicht'); };
+  const zumEnde = async (...gesehen) => { await mach('kreuzweg', 1); await uhr(1); await bild('ende-' + gesehen.at(-1)); pruefe(await sichtbar('#ende'), 'kein Ende'); await imBild('#ende .papier'); const l = await p.evaluate(() => __spiel.logbuch.gesehen); for (const x of gesehen) pruefe(l.includes(x), 'Logbuch kennt nicht: ' + x); };
+  // Seile holen, am Wegweiser vorbei zum Kaffeesee, von dort in Griets Lager und über die Schlucht: Ende der Testversion
+  async function zuGriet(tuer, see = 'heilwasser', knick = 'faehre') {
+    pruefe((await merker()).tuerOffen, 'Tür fehlt: ' + tuer); await uhr(2.5); await bild('tuer-' + tuer); await mach('vorrat', 1); pruefe((await dinge()).includes('seil'), 'Seile fehlen'); await reise('griet', 'see'); await amSee(see); await reise('uferweg', 'lager'); await amLager(knick); await zumEnde(tuer, see, knick);
+  }
   // Ein neues Spiel beginnt wieder am Strand
   const vonVorn = async () => { await druecke(await sichtbar('#ende') ? '#ende button' : p.locator('#titelknoepfe button', { hasText: 'Neues Spiel' })); await p.waitForFunction(() => { __spiel.schritt(0.05); return __spiel.welt?.name === 'strand' && !__spiel.laedt && document.getElementById('vorhang').hidden; }, null, { timeout: 90000, polling: 60 }); await bisRuhe(); };
   const ziehe = async (punkte, n = 2) => { const r = await p.locator('#kartenbild').boundingBox(), q = r.width / 1200; await p.mouse.move(r.x + punkte[0][0] * q, r.y + punkte[0][1] * q); await p.mouse.down(); for (const [x, y] of punkte) await p.mouse.move(r.x + x * q, r.y + y * q, { steps: n }); };
@@ -151,7 +163,7 @@ async function spiele(name, teil) {
   await mach('hedda', 1, ['Ich suche ein Schiff', 'geliefert']); await uhr(2.5); await bild('lieferung'); await mach('tuer', 1); pruefe(!(await merker()).tuerOffen, 'Tür passte schon vorher');
   pruefe(await dinge() === 'karte', 'Karte fehlt im Dorf: ' + await dinge()); await mach('vorrat', 'karte'); await uhr(0.3); pruefe(await sichtbar('#kartenblick'), 'Karte öffnet nicht zum Drehen');
   { const r = await p.locator('.kartenrahmen').boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2, R = Math.min(r.width, r.height) * 0.4; await p.mouse.move(x + R, y); await p.mouse.down(); for (let i = 1; i <= 16; i++) { await p.mouse.move(x + Math.cos(i / 16 * 3.1) * R, y + Math.sin(i / 16 * 3.1) * R, { steps: 2 }); if (i === 7) await bild('karte-drehen'); } await p.mouse.up(); }
-  await uhr(1.5); await bisRuhe(); pruefe((await merker()).kopf, 'Haus steht nicht auf dem Kopf'); await mach('tuer', 1); await zuGriet('geliefert', 'tee');
+  await uhr(1.5); await bisRuhe(); pruefe((await merker()).kopf, 'Haus steht nicht auf dem Kopf'); await mach('tuer', 1); await zuGriet('geliefert', 'tee', 'bruecke');
 
   }
 
@@ -162,7 +174,7 @@ async function spiele(name, teil) {
   const r = await p.locator('#kartenbild').boundingBox(), kl = await p.evaluate(() => __spiel.klecks), s = r.width / 1200, zx = (x) => r.x + x * s, zy = (y) => r.y + y * s;
   await p.mouse.move(zx(kl.x - 60), zy(kl.y - 45)); await p.mouse.down(); for (let i = 0; i <= 10; i++) await p.mouse.move(zx(kl.x + (i % 2 ? 60 : -60)), zy(kl.y - 45 + i * 9), { steps: 5 }); await p.mouse.up();
   await uhr(1); await bisRuhe(); pruefe((await merker()).felsWeg, 'Fels nicht radiert'); await insDorf('klecks', 3);
-  await mach('hedda', 1, ['Ich suche ein Schiff', 'vergessen']); await uhr(2.5); await bild('vorgezeichnet'); await mach('vorrat', 'karte'); pruefe(!(await sichtbar('#kartenblick')), 'Nachziehen ging ohne Kohle'); await mach('herd', 1); await mach('vorrat', 'karte'); await zeichneTuer(); await zuGriet('vergessen', 'tasse');
+  await mach('hedda', 1, ['Ich suche ein Schiff', 'vergessen']); await uhr(2.5); await bild('vorgezeichnet'); await mach('vorrat', 'karte'); pruefe(!(await sichtbar('#kartenblick')), 'Nachziehen ging ohne Kohle'); await mach('herd', 1); await mach('vorrat', 'karte'); await zeichneTuer(); await zuGriet('vergessen', 'tasse', 'hosentasche');
 
   }
 
@@ -220,13 +232,20 @@ async function spiele(name, teil) {
   if (teil === 7) { const probe = async () => { const k = p.locator('#titelknoepfe button', { hasText: 'Kaffeesee' }); await k.waitFor({ timeout: 20000 }); await druecke(k); await uhr(0.2); const ja = p.locator('#titelknoepfe button', { hasText: 'Trotzdem' }); if (await ja.count() && await ja.isVisible()) await druecke(ja); await amOrt('see'); };
     const neu = async () => { await p.reload(); await p.waitForFunction(() => window.__spiel, null, { timeout: 90000 }); };
     await probe(); { const vor = JSON.stringify([await merker(), await dinge()]); for (const s of ['loeffel', 'frosch', 'zucker', 'bank', 'tafel', 'see']) await mach(s, 1); pruefe(JSON.stringify([await merker(), await dinge()]) === vor, 'Spaß am See verändert den Spielstand'); await druecke('#k-kompass'); await uhr(3); }
-    await amSee('tasse'); await neu(); await druecke(p.locator('#titelknoepfe button', { hasText: 'Weiterspielen' })); await amOrt('see'); pruefe((await merker()).seeFrei && (await merker()).see === 'tasse', 'Spielstand am See nach Neuladen falsch'); await druecke('#k-hilfe'); await imBild('#notiz'); await druecke(p.locator('#notiz button', { hasText: 'Danke' })); await zumEnde('tasse');
-    await neu(); await probe(); await amSee('tee'); await neu(); await probe(); await amSee('heilwasser'); await zumEnde('heilwasser');
+    await amSee('tasse'); await neu(); await druecke(p.locator('#titelknoepfe button', { hasText: 'Weiterspielen' })); await amOrt('see'); pruefe((await merker()).seeFrei && (await merker()).see === 'tasse', 'Spielstand am See nach Neuladen falsch'); await druecke('#k-hilfe'); await imBild('#notiz'); await druecke(p.locator('#notiz button', { hasText: 'Danke' })); await reise('uferweg', 'lager');
+    await neu(); await probe(); await amSee('tee'); await neu(); await probe(); await amSee('heilwasser'); await reise('uferweg', 'lager');
+  }
+  // 8. Griets Lager vom Titelbild: Späße, Neuladen mitten im Rätsel, alle drei Antworten nacheinander
+  if (teil === 8) { const probe = async () => { const k = p.locator('#titelknoepfe button', { hasText: 'Griets Lager' }); await k.waitFor({ timeout: 20000 }); await druecke(k); await uhr(0.2); const ja = p.locator('#titelknoepfe button', { hasText: 'Trotzdem' }); if (await ja.count() && await ja.isVisible()) await druecke(ja); await amOrt('lager'); };
+    const neu = async () => { await p.reload(); await p.waitForFunction(() => window.__spiel, null, { timeout: 90000 }); };
+    await probe(); { const vor = JSON.stringify([await merker(), await dinge()]); for (const s of ['loecher', 'truhe', 'papagei', 'zelt', 'fernrohr', 'schlucht', 'regenfass', 'plane']) { await mach(s, 1); if (['loecher', 'truhe', 'papagei'].includes(s)) await bild('lager-' + s); } pruefe(JSON.stringify([await merker(), await dinge()]) === vor, 'Spaß im Lager verändert den Spielstand'); await druecke('#k-kompass'); await uhr(3); }
+    await amLager('hosentasche'); await neu(); await druecke(p.locator('#titelknoepfe button', { hasText: 'Weiterspielen' })); await amOrt('lager'); pruefe((await merker()).knickFrei && (await merker()).knick === 'hosentasche', 'Spielstand im Lager nach Neuladen falsch'); await druecke('#k-hilfe'); await imBild('#notiz'); await druecke(p.locator('#notiz button', { hasText: 'Danke' })); await zumEnde('hosentasche');
+    await neu(); await probe(); await amLager('bruecke'); await zumEnde('bruecke'); await neu(); await probe(); await amLager('faehre'); await zumEnde('faehre');
   }
   pruefe(await p.evaluate(() => __spiel.stimmen) > (teil === 6 ? 2 : 5) /* der Zähler beginnt beim Neuladen von vorn */, 'Figuren sprechen nicht: ' + await p.evaluate(() => __spiel.stimmen));
   pruefe(!fehler.length, 'Browserfehler: ' + fehler.join(' | ')); await k.close(); return name;
 }
 
-let schlecht = 0; const liste = (teile.length ? teile : [1, 2, 3, 4, 5, 6, 7]).flatMap((t) => (wunsch.length ? wunsch : Object.keys(geraete)).map((n) => [n, t]));
-await Promise.all([1, 2, 3, 4].map(async () => { while (liste.length) { const [n, teil] = liste.shift(), t = Date.now(); try { await spiele(n, teil); console.log(`${n} ${teil}: ${['Naturdenkmal und Geheimeingang', 'Reisefertig und Lieferung', 'Gekleckst und Vergessen', 'Umweg und Vergessen', 'Eigene Ausreden', 'Weißer Fleck', 'Kaffeesee'][teil - 1]} bis zum Ende gespielt (${Math.round((Date.now() - t) / 1000)} s)`); } catch (e) { schlecht++; console.error('FEHLER', e.message.slice(0, 700)); } } }));
+let schlecht = 0; const liste = (teile.length ? teile : [1, 2, 3, 4, 5, 6, 7, 8]).flatMap((t) => (wunsch.length ? wunsch : Object.keys(geraete)).map((n) => [n, t]));
+await Promise.all([1, 2, 3, 4].map(async () => { while (liste.length) { const [n, teil] = liste.shift(), t = Date.now(); try { await spiele(n, teil); console.log(`${n} ${teil}: ${['Naturdenkmal und Geheimeingang', 'Reisefertig und Lieferung', 'Gekleckst und Vergessen', 'Umweg und Vergessen', 'Eigene Ausreden', 'Weißer Fleck', 'Kaffeesee', 'Griets Lager'][teil - 1]} bis zum Ende gespielt (${Math.round((Date.now() - t) / 1000)} s)`); } catch (e) { schlecht++; console.error('FEHLER', e.message.slice(0, 700)); } } }));
 await browser.close(); server.close(); process.exit(schlecht ? 1 : 0);

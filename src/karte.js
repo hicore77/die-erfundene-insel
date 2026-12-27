@@ -1,7 +1,7 @@
 // Bastians Seekarte als gezeichnetes Blatt. Der Klecks lässt sich mit dem Brotradierer wegreiben.
 const B = 1200, H = 840, KL = { x: 806, y: 452 };
 const fell = '"IM Fell", serif';
-let blatt, klecksBild, maske, rest = 1;
+let blatt, klecksBild, maske, rest = 1; let falten = [], eisen = null;
 // Der gestrichelte Pfad: Bézierkurve vom Strand zum Hinterhof, in neun Teile geteilt. Ungerade Teile fehlen.
 const PF = [[918, 520], [858, 590], [790, 545], [744, 474]], TEILE = 9, bz = (t) => [0, 1].map((k) => (1 - t) ** 3 * PF[0][k] + 3 * (1 - t) ** 2 * t * PF[1][k] + 3 * (1 - t) * t * t * PF[2][k] + t ** 3 * PF[3][k]);
 // Nahaufnahme von Heddas Vorratshaus: vier blasse Striche ergeben die Tür
@@ -14,7 +14,10 @@ function strecke(g, a, b, n = 10) { g.beginPath(); for (let i = 0; i <= n; i++) 
 function kleckspfad(g, x, y, s) { g.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 2, r = s * (1 + 0.13 * Math.sin(a * 5 + 1) + 0.09 * Math.sin(a * 9) + 0.2 * Math.max(0, Math.sin(a * 3 + 2)) ** 6); g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r * 0.86); } g.closePath(); }
 function kueste(g, s) { g.beginPath(); const n = 120; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, r = s * (1 + 0.11 * Math.sin(a * 3 + 0.6) + 0.07 * Math.sin(a * 5 + 2) + 0.03 * Math.sin(a * 13) + 0.018 * Math.sin(a * 29)); g[i ? 'lineTo' : 'moveTo'](650 + Math.cos(a) * r * 1.5, 420 + Math.sin(a) * r); } g.closePath(); }
 
-function zeichneBlatt(z) {
+// Der Knick quer durch die Insel. Beim Bügeln wird er Stück für Stück glatt
+function knick(g) { const k = g.createLinearGradient(596, 0, 612, 0); k.addColorStop(0, 'rgba(70,40,10,0)'); k.addColorStop(0.5, 'rgba(70,40,10,.4)'); k.addColorStop(0.55, 'rgba(255,250,230,.65)'); k.addColorStop(1, 'rgba(255,250,230,0)'); g.fillStyle = k; g.fillRect(596, 0, 16, H); }
+const KN = 604, FALTEN = 12, faltenY = (i) => 62 + (i + 0.5) * (H - 124) / FALTEN;
+function zeichneBlatt(z, glatt) {
   const c = document.createElement('canvas'); c.width = B; c.height = H; const g = c.getContext('2d');
   const v = g.createRadialGradient(B / 2, H / 2, 200, B / 2, H / 2, 760); v.addColorStop(0, '#f6e9c6'); v.addColorStop(1, '#d9bf86'); g.fillStyle = v; g.fillRect(0, 0, B, H);
   g.strokeStyle = 'rgba(90,60,30,.22)'; g.lineWidth = 1; for (let i = 0; i < 14; i++) { g.beginPath(); g.moveTo(190, 660); const a = -i * Math.PI / 13; g.lineTo(190 + Math.cos(a) * 1500, 660 + Math.sin(a) * 1500); g.stroke(); }
@@ -37,7 +40,7 @@ function zeichneBlatt(z) {
   for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#2b1c10' : '#fff6da'; g.fillRect(820 + i * 30, 740, 30, 11); } g.strokeStyle = '#2b1c10'; g.lineWidth = 2; g.strokeRect(820, 740, 240, 11); g.fillStyle = '#2b1c10'; t('0', 820, 730, `21px ${fell}`); t('5', 940, 730, `21px ${fell}`); t('10 Schritte', 1060, 730, `21px ${fell}`);
   // Kaffeefleck, Knick, Eselsohr
   g.strokeStyle = 'rgba(110,62,20,.42)'; g.lineWidth = 11; g.beginPath(); g.arc(520, 430, 56, 0.3, 5.9); g.stroke(); g.lineWidth = 4; g.beginPath(); g.arc(522, 431, 63, 1, 4); g.stroke();
-  const k = g.createLinearGradient(596, 0, 612, 0); k.addColorStop(0, 'rgba(70,40,10,0)'); k.addColorStop(0.5, 'rgba(70,40,10,.4)'); k.addColorStop(0.55, 'rgba(255,250,230,.65)'); k.addColorStop(1, 'rgba(255,250,230,0)'); g.fillStyle = k; g.fillRect(596, 0, 16, H);
+  if (!glatt && !(z.knick === 'hosentasche' && z.knickFrei)) knick(g);
   // Rahmen
   g.strokeStyle = '#2b1c10'; g.lineWidth = 3; g.strokeRect(22, 22, B - 44, H - 44); g.strokeRect(40, 40, B - 80, H - 80); g.fillStyle = '#2b1c10'; for (let i = 0; i < 28; i += 2) { const s = (B - 44) / 28; g.fillRect(22 + i * s, 22, s, 18); g.fillRect(22 + i * s, H - 40, s, 18); } for (let i = 0; i < 20; i += 2) { const s = (H - 44) / 20; g.fillRect(22, 22 + i * s, 18, s); g.fillRect(B - 40, 22 + i * s, 18, s); }
   g.fillStyle = '#0b1230'; g.beginPath(); g.moveTo(B, H); g.lineTo(B - 92, H); g.lineTo(B, H - 92); g.fill(); g.fillStyle = '#c9ad72'; g.strokeStyle = '#2b1c10'; g.beginPath(); g.moveTo(B - 92, H); g.lineTo(B, H - 92); g.lineTo(B - 82, H - 82); g.closePath(); g.fill(); g.stroke();
@@ -68,8 +71,9 @@ function zeichneSee(z, modus) {
 }
 // modus: null zum Ansehen, sonst die Arbeit, die ansteht
 export function vorbereiten(z, modus) {
-  const tuer = modus === 'tuer'; linie = tuer ? tuerPunkt : bz; blatt = tuer ? zeichneHaus() : zeichneBlatt(z); maske = null; luecken = []; if (tuer) for (let i = 0; i < 4; i++) luecken.push([0.1, 0.35, 0.65, 0.9].map((q) => tuerPunkt((i + q) / 4))); else for (let i = 1; i < TEILE; i += 2) luecken.push([0.2, 0.5, 0.8].map((q) => bz((i + q) / TEILE))); kohleBild = document.createElement('canvas'); kohleBild.width = B; kohleBild.height = H; klecksBild = document.createElement('canvas'); klecksBild.width = B; klecksBild.height = H; rest = 1;
+  eisen = null; const tuer = modus === 'tuer'; linie = tuer ? tuerPunkt : bz; blatt = tuer ? zeichneHaus() : zeichneBlatt(z); maske = null; luecken = []; if (tuer) for (let i = 0; i < 4; i++) luecken.push([0.1, 0.35, 0.65, 0.9].map((q) => tuerPunkt((i + q) / 4))); else for (let i = 1; i < TEILE; i += 2) luecken.push([0.2, 0.5, 0.8].map((q) => bz((i + q) / TEILE))); kohleBild = document.createElement('canvas'); kohleBild.width = B; kohleBild.height = H; klecksBild = document.createElement('canvas'); klecksBild.width = B; klecksBild.height = H; rest = 1; eisen = null;
   if (modus === 'kaff' || modus === 'tee') { blatt = zeichneSee(z, modus); linie = tPunkt; luecken = modus === 'tee' ? [0, 0.5].map((a) => [0.06, 0.25, 0.44].map((q) => tPunkt(a + q))) : []; if (modus === 'kaff') { const g = klecksBild.getContext('2d', { willReadFrequently: true }); for (let i = 0; i < 4; i++) buchstabe(g, WORT[i], i); reste = [0, 1, 2, 3].map((i) => ({ voll: Math.max(1, tinte(i)), da: true })); } return; }
+  if (modus === 'buegeln') { blatt = zeichneBlatt(z, true); falten = Array.from({ length: FALTEN }, (_, i) => i); eisen = { x: KN + 120, y: 120 }; tuch(); return; }
   if (z.felsWeg || tuer) return;
   const g = klecksBild.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#0c0d15'; kleckspfad(g, KL.x, KL.y, 40); g.fill(); [[-66, 20, 8], [62, -26, 9], [50, 40, 6], [-48, -40, 5], [78, 10, 4]].forEach(([x, y, r]) => { g.beginPath(); g.arc(KL.x + x, KL.y + y, r, 0, 7); g.fill(); });
   g.fillStyle = 'rgba(150,170,220,.5)'; g.beginPath(); g.ellipse(KL.x - 13, KL.y - 15, 9, 5, -0.6, 0, 7); g.fill();
@@ -85,7 +89,22 @@ export function reibeWort(a, b) {
   const g = klecksBild.getContext('2d'); g.globalCompositeOperation = 'destination-out'; g.lineCap = 'round'; g.lineWidth = 44; g.strokeStyle = 'rgba(0,0,0,.8)'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x + 0.01, b.y); g.stroke(); g.globalCompositeOperation = 'source-over';
   reste.forEach((r, i) => { if (r.da && tinte(i) / r.voll < 0.35) { r.da = false; g.clearRect(BX(i) - 50, BY - 95, 100, 200); } }); return reste.filter((r) => r.da).length;
 }
-export function male(ziel) { const g = ziel.getContext('2d'); g.drawImage(blatt, 0, 0); g.drawImage(klecksBild, 0, 0); g.drawImage(kohleBild, 0, 0); }
+export function male(ziel) { const g = ziel.getContext('2d'); g.drawImage(blatt, 0, 0); g.drawImage(klecksBild, 0, 0); g.drawImage(kohleBild, 0, 0); if (eisen) buegeleisen(g, eisen); }
+// Das feuchte Tuch auf dem Knick: Wo das Eisen war, ist es trocken und das Papier darunter glatt
+function tuch() {
+  const g = klecksBild.getContext('2d'), x = KN - 190, b = 380, y = 34, h = H - 68; g.clearRect(0, 0, B, H); g.save(); g.shadowColor = 'rgba(40,20,5,.5)'; g.shadowBlur = 16; g.shadowOffsetY = 5; g.fillStyle = 'rgba(226,222,208,.8)'; g.fillRect(x, y, b, h); g.restore(); g.strokeStyle = 'rgba(120,100,70,.13)'; g.lineWidth = 1; for (let i = 0; i < b; i += 7) { g.beginPath(); g.moveTo(x + i, y); g.lineTo(x + i, y + h); g.stroke(); } for (let i = 0; i < h; i += 7) { g.beginPath(); g.moveTo(x, y + i); g.lineTo(x + b, y + i); g.stroke(); }
+  g.strokeStyle = 'rgba(120,95,60,.55)'; g.lineWidth = 2.5; g.setLineDash([12, 7]); g.strokeRect(x + 9, y + 9, b - 18, h - 18); g.setLineDash([]); const hoch = (H - 124) / FALTEN;
+  for (let i = 0; i < FALTEN; i++) { const Y = faltenY(i), offen = falten.includes(i), v = g.createLinearGradient(KN - 46, 0, KN + 46, 0); if (offen) { v.addColorStop(0, 'rgba(70,40,10,0)'); v.addColorStop(0.46, 'rgba(70,40,10,.42)'); v.addColorStop(0.5, 'rgba(50,28,8,.72)'); v.addColorStop(0.55, 'rgba(255,252,240,.95)'); v.addColorStop(1, 'rgba(255,252,240,0)'); } else { v.addColorStop(0, 'rgba(255,250,232,0)'); v.addColorStop(0.5, 'rgba(255,250,232,.6)'); v.addColorStop(1, 'rgba(255,250,232,0)'); } g.fillStyle = v; g.fillRect(KN - 46, Y - hoch / 2, 92, hoch + 0.5); }
+}
+function buegeleisen(g, { x, y }) { // von oben gesehen, die Spitze zeigt nach unten
+  g.save(); g.translate(x, y); for (let i = 0; i < 5; i++) { const a = g.createRadialGradient(-50 + i * 25, -92 - i % 2 * 22, 2, -50 + i * 25, -92 - i % 2 * 22, 34); a.addColorStop(0, 'rgba(255,255,255,.5)'); a.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = a; g.fillRect(-100, -160, 200, 120); }
+  g.shadowColor = 'rgba(30,15,5,.55)'; g.shadowBlur = 14; g.shadowOffsetY = 7; g.fillStyle = '#343a47'; g.strokeStyle = '#14161c'; g.lineWidth = 4; g.beginPath(); g.moveTo(-42, -62); g.lineTo(42, -62); g.quadraticCurveTo(54, 14, 0, 74); g.quadraticCurveTo(-54, 14, -42, -62); g.fill(); g.shadowColor = 'transparent'; g.stroke(); g.strokeStyle = 'rgba(255,140,60,.75)'; g.lineWidth = 3; g.beginPath(); g.moveTo(-36, -54); g.quadraticCurveTo(-46, 12, 0, 63); g.quadraticCurveTo(46, 12, 36, -54); g.stroke();
+  g.strokeStyle = '#2c190b'; g.lineWidth = 24; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, -40); g.lineTo(0, 22); g.stroke(); g.strokeStyle = '#8a5a30'; g.lineWidth = 17; g.stroke(); g.restore();
+}
+export const amKnick = (p) => Math.abs(p.x - KN) < 85;
+export const knickPunkte = (n = 24) => Array.from({ length: n + 1 }, (_, i) => [KN, 50 + (H - 100) * i / n]);
+// Fährt mit dem Eisen von a nach b, liefert die Zahl der noch geknickten Stücke
+export function buegle(a, b) { const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 12)); eisen = { x: b.x, y: b.y }; for (let k = 0; k <= n; k++) { const x = a.x + (b.x - a.x) * k / n, y = a.y + (b.y - a.y) * k / n; if (Math.abs(x - KN) < 62) falten = falten.filter((i) => Math.abs(faltenY(i) - y) > 34); } tuch(); return falten.length; }
 // Reibt von a nach b, liefert den Rest des Kleckses (1 = ganz, 0 = weg)
 export function reibe(a, b) { const g = klecksBild.getContext('2d'); g.globalCompositeOperation = 'destination-out'; g.lineCap = 'round'; g.lineWidth = 34; g.strokeStyle = 'rgba(0,0,0,.75)'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x + 0.01, b.y); g.stroke(); g.globalCompositeOperation = 'source-over'; rest = zaehle() / Math.max(1, maske); return rest; }
 export function raeumeRest() { klecksBild.getContext('2d').clearRect(0, 0, B, H); }
