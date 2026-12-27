@@ -126,6 +126,16 @@ export async function baueStrand(szene, guete) {
     kasse.updateMatrixWorld(true); const l = lichter.at(-1); l[2] = kasse; szene.attach(l[0]); }
   const schranke = G(), balken = G(); { schranke.add(netz(rohr(0.1, 0.12, 1.15, 12), eisen, 0, 0.55, 0)); for (let i = 0; i < 7; i++) balken.add(netz(rohr(0.055, 0.055, 0.42, 10), mat({ color: i % 2 ? 0xf5f0e2 : 0xc93a32 }), -0.25 - i * 0.42, 0, 0, 0, 0, Math.PI / 2)); balken.position.set(0, 1.0, 0.12); schranke.add(balken); setze(schranke, 6.7, -1.9, 0.5); fertig(schranke); }
   const schild = G(netz(rohr(0.05, 0.05, 1.1, 8), dunkel, 0, 0.5, 0), netz(kasten(1.15, 0.55, 0.05), mat({ map: malen(384, 184, (g) => { g.fillStyle = '#ead9ae'; g.fillRect(0, 0, 384, 184); g.fillStyle = '#2b1c10'; g.textAlign = 'center'; g.font = '52px "IM Fell", serif'; g.fillText('Naturdenkmal', 192, 78); g.font = 'italic 38px "IM Fell", serif'; g.fillText('Bitte nicht füttern', 192, 138); }) }), 0, 1.1, 0.04)); setze(schild, 2.95, -4.0, 0.15); schild.position.y = Math.max(schild.position.y, 0.1); fertig(schild);
+  // Ennos Aushang für eigene Ausreden: steht von Anfang an unsichtbar da, nur das Blatt wird später beschriftet
+  const zettel = malen(512, 384, () => {}), aushang = G(netz(rohr(0.045, 0.055, 1.75, 8), dunkel, -0.42, 0.78, 0), netz(rohr(0.045, 0.055, 1.7, 8), dunkel, 0.42, 0.76, 0), netz(kasten(1.12, 0.86, 0.05), dunkel, 0, 1.25, 0.03), netz(kasten(1.0, 0.75, 0.02), mat({ map: zettel, roughness: 0.95 }), 0, 1.25, 0.065)); let aushangText = null;
+  function beschrifte(name) {
+    if (name === aushangText) return; aushangText = name; const g = zettel.image.getContext('2d'); g.fillStyle = '#efe0b6'; g.fillRect(0, 0, 512, 384); g.strokeStyle = '#8e2b22'; g.lineWidth = 5; g.strokeRect(16, 16, 480, 352);
+    g.fillStyle = '#2b1c10'; g.textAlign = 'center'; g.font = 'italic 36px "IM Fell", serif'; g.fillText('Amtlich festgestellt:', 256, 72);
+    let q = 74, zeilen; do { g.font = `${q}px "IM Fell", serif`; zeilen = ['']; for (const w of name.split(' ')) { const t = (zeilen.at(-1) + ' ' + w).trim(); if (g.measureText(t).width > 440 && zeilen.at(-1)) zeilen.push(w); else zeilen[zeilen.length - 1] = t; } q -= 4; } while (q > 26 && (zeilen.length > 3 || zeilen.length * q * 1.05 > 190 || zeilen.some((z) => g.measureText(z).width > 440)));
+    zeilen.forEach((z, i) => g.fillText(z, 256, 196 + (i - (zeilen.length - 1) / 2) * q * 1.08 + q * 0.3)); g.font = 'italic 30px "IM Fell", serif'; g.fillText('E. Maßlos, Strandvogt', 200, 342);
+    g.save(); g.translate(428, 312); g.rotate(-0.25); g.strokeStyle = g.fillStyle = 'rgba(142,43,34,.8)'; g.lineWidth = 5; g.beginPath(); g.arc(0, 0, 44, 0, 7); g.stroke(); g.font = '25px "IM Fell", serif'; g.fillText('wahr', 0, 8); g.restore(); zettel.needsUpdate = true;
+  }
+  aushang.visible = false; setze(aushang, 3.3, 1.5, 0.05); fertig(aushang);
 
   // ---- Umgebung aus Hicore Ride ----
   const stein = mat({ map: felsT, color: 0x9a96a0 }), gross = [felsM, felsM2, felsM3].map((m) => { let g; m.updateMatrixWorld(true); m.traverse((o) => { if (o.isMesh) g = o.geometry.clone().applyMatrix4(o.matrixWorld); }); if (!g.attributes.uv) { const p = g.attributes.position, u = []; for (let i = 0; i < p.count; i++) u.push((p.getX(i) + p.getZ(i) * 0.6) * 0.6, p.getY(i) * 0.7); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); } g.deleteAttribute('color'); return g; });
@@ -162,6 +172,7 @@ export async function baueStrand(szene, guete) {
   ziel('enno', 1.0, 2.7, 0.9, 0, 1.3, 0, [-2.5, 1.1], E.obj);
   ziel('fels', 3.0, 2.3, 2.4, 0, 1.0, 0, [4.0, -1.0], fels);
   ziel('kuno', 1.7, 2.9, 1.4, 0, 1.6, 0.1, [5.9, 0.7], kasse);
+  ziel('aushang', 1.3, 1.9, 0.5, 0, 0.9, 0.05, [4.7, 2.2], aushang);
   ziel('kartenrohr', 1.3, 0.7, 0.8, 0, 0.1, 0, [-1.6, -0.1], kartenrohr);
   ziel('kiste', 1.2, 0.95, 0.95, 0, 0.42, 0, [0.5, 0.2], kiste);
   ziel('tonne', 1.0, 1.15, 1.0, 0, 0.5, 0, [-4.1, 3.4], tonne);
@@ -187,7 +198,7 @@ export async function baueStrand(szene, guete) {
     balken.rotation.z = m.wegFrei ? -1.25 : 0; st.felsWeg = m.felsWeg; st.wegFrei = m.wegFrei; ringsum.pfadZeigen(m.pfadFrei ? 1 : 0); st.pfadFrei = m.pfadFrei;
   }
   // Was Bastian eingesteckt hat, liegt nicht mehr am Strand. daliegt(id) kommt aus den Regeln.
-  function aufraeumen(daliegt, m) { kartenrohr.visible = daliegt('kartenrohr'); kekse.visible = !m.zwiebackGenommen; ringsum.astDa(!m.astGenommen); }
+  function aufraeumen(daliegt, m, eigen) { aushang.visible = !!(m.aushang && eigen); if (eigen) beschrifte(eigen.name); kartenrohr.visible = daliegt('kartenrohr'); kekse.visible = !m.zwiebackGenommen; ringsum.astDa(!m.astGenommen); }
   // Staubwolke aus weichen, unregelmäßigen Schwaden
   const nebelpuff = G(); { const r = zufall(23); for (let i = 0; i < 20; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: schwade, color: i % 3 ? 0x9a8a7e : 0x77706e, transparent: true, opacity: 0, depthWrite: false })); m.raycast = () => {}; m.userData = { a: r() * 6.3, weit: 0.35 + r() * 1.3, hoch: r(), dreh: (r() - 0.5) * 0.9, gross: 1.3 + r() * 1.1, spaet: r() * 0.18 }; m.material.rotation = r() * 6.3; nebelpuff.add(m); } } nebelpuff.visible = false; szene.add(nebelpuff); let puffT = 9; const puffO = new THREE.Vector3();
   const puff = (x, y, z) => { puffO.set(x, y, z); puffT = 0; nebelpuff.visible = true; };
@@ -203,7 +214,7 @@ export async function baueStrand(szene, guete) {
   }
 
   // Zeigt vor dem Start einmal alles, was erst später auftaucht, damit die Grafikkarte es schon kennt
-  const spaeter = () => [kasse, schranke, schild, gepaeck, hut, nebelpuff]; let vorher;
+  const spaeter = () => [kasse, schranke, schild, aushang, gepaeck, hut, nebelpuff]; let vorher;
   const allesZeigen = (x) => { // auch das, was gerade hinter der Kamera liegt
     if (x) { vorher = spaeter().map((o) => o.visible); ringsum.pfadZeigen(0.5 / 4); szene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; o.userData.sieb = true; } }); } else { ringsum.pfadZeigen(0); szene.traverse((o) => { if (o.userData.sieb) { o.frustumCulled = true; delete o.userData.sieb; } }); }
     spaeter().forEach((o, i) => { o.visible = x || vorher[i]; });
@@ -226,11 +237,11 @@ export async function baueStrand(szene, guete) {
   }
 
   // Hindernisse für das Laufen: x, z, Radius
-  const hindernisse = () => [[-3.7, 0.4, 0.75], [0.6, -0.9, 0.75], [-5, 3.1, 0.7], [2.7, -2.2, 0.75], [3.7, 18, 0.95], [-5.6, 18.6, 1.0], [-2.6, 15.9, 0.8], ...(fels.visible ? [[fels.position.x, fels.position.z, 1.8]] : []), ...(kasse.visible ? [[7.25, -0.7, 1.35]] : [])];
+  const hindernisse = () => [[-3.7, 0.4, 0.75], [0.6, -0.9, 0.75], [-5, 3.1, 0.7], [2.7, -2.2, 0.75], [3.7, 18, 0.95], [-5.6, 18.6, 1.0], [-2.6, 15.9, 0.8], ...(fels.visible ? [[fels.position.x, fels.position.z, 1.8]] : []), ...(kasse.visible ? [[7.25, -0.7, 1.35]] : []), ...(aushang.visible ? [[3.3, 1.5, 0.95]] : [])];
   const erlaubt = (x, z) => { const u = auf(x, z), v = quer(x, z); if (ufer(x, z) < 0.75 || Math.abs(x) > (z > 8 ? 8.4 : 7) || z > (st.pfadFrei && Math.abs(x - pfadX(z)) < 0.8 ? 26 : 20.2)) return false; if (u > 5.0 && Math.abs(v - 1.1) > 1.2 && z < 0) return false; return u < 5.6 || !!st.wegFrei; };
 
   // Kameraeinstellungen: Ort, Blickpunkt, Öffnung
-  const kameras = { total: [[-0.3, 3.7, 13.2], [0.55, 1.35, -1.2], 40], ankunft: [[2.6, 1.9, 7.4], [-0.6, 1.25, 0.2], 40], enno: [[-0.9, 1.95, 4.0], [-3.2, 1.55, 0.5], 40], kuno: [[3.3, 2.25, 3.9], [6.3, 1.9, -0.8], 36], fels: [[2.4, 2.6, 4.2], [5.4, 1.35, -2.4], 42], pfad: [[2.6, 4.2, 12.4], [0.1, 2.5, 24], 44] };
+  const kameras = { aushang: [[2.9, 2.0, 5.0], [3.3, 1.35 + hoehe(3.3, 1.5), 1.5], 36], total: [[-0.3, 3.7, 13.2], [0.55, 1.35, -1.2], 40], ankunft: [[2.6, 1.9, 7.4], [-0.6, 1.25, 0.2], 40], enno: [[-0.9, 1.95, 4.0], [-3.2, 1.55, 0.5], 40], kuno: [[3.3, 2.25, 3.9], [6.3, 1.9, -0.8], 36], fels: [[2.4, 2.6, 4.2], [5.4, 1.35, -2.4], 42], pfad: [[2.6, 4.2, 12.4], [0.1, 2.5, 24], 44] };
   zeige({ szene: '' });
   // Spuren, die schon da sind: Bastians Weg vom Wrack hierher und Ennos gleichmäßige Messrunde
   function alteSpuren() {
@@ -239,6 +250,6 @@ export async function baueStrand(szene, guete) {
   }
 
   return { boden, spuren, alteSpuren, ziele, figuren, fels, st, zeige, allesZeigen, aufraeumen, daliegend: (id) => ({ kartenrohr, kekse })[id].visible, blickt, gag: ringsum.gag, abgang: (route) => (route === 'umweg' ? { nach: [pfadX(25.4), 25.4], kamera: 'pfad' } : { nach: st.wegFrei ? [5.4, -2.4] : [4.6, -1] }), ankunft: { weg: { von: [-1.3, 2.4], nach: [-1.3, 2.6] } }, leise: ['schranke', 'pfad'],
-    folge: { abreise: { felsWeg: true }, radiert: { felsWeg: true }, schranke: { wegFrei: true }, pfad: { pfadFrei: true } }, hoehe, szene, szeneSpiel, bewege, hindernisse, erlaubt, beweglich: [fels, kasse, gepaeck, schranke, schild, ...ringsum.beweglich, ...klein.beweglich], kameras, laeute: () => { glockeT = 0; }, dreieckeBaum, start: [-1.3, 2.4] };
+    folge: { abreise: { felsWeg: true }, radiert: { felsWeg: true }, schranke: { wegFrei: true }, pfad: { pfadFrei: true } }, hoehe, szene, szeneSpiel, bewege, hindernisse, erlaubt, beweglich: [fels, kasse, gepaeck, schranke, schild, aushang, ...ringsum.beweglich, ...klein.beweglich], kameras, laeute: () => { glockeT = 0; }, dreieckeBaum, start: [-1.3, 2.4] };
 }
 const perle = new THREE.MeshStandardMaterial({ color: 0xf2d8c8, roughness: 0.4 }), messingMuschel = new THREE.MeshStandardMaterial({ color: 0xd99a80, roughness: 0.5 });

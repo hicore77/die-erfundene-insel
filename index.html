@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0b1230">
 <title>Insel Ungefähr</title>
-<meta name="claude:search" content="Lustiges Point-and-Click-Adventure in 3D: Kartenzeichner Bastian Kringel strandet nachts auf einer Insel, die er frei erfunden hat. Figuren ansprechen, Dinge sammeln und kombinieren, eine Seekarte verändern. Mondnacht, Strand, Laternen, Palmen, karibischer Look. Abenteuerspiel, Rätselspiel, Browserspiel.">
+<meta name="claude:search" content="Lustiges Point-and-Click-Adventure in 3D: Kartenzeichner Bastian Kringel strandet nachts auf einer Insel, die er frei erfunden hat. Figuren ansprechen, Dinge sammeln und kombinieren, eine Seekarte verändern, dem Strandvogt eigene Ausreden auftischen, auf die er live antwortet. Mondnacht, Strand, Laternen, Palmen, karibischer Look. Abenteuerspiel, Rätselspiel, Browserspiel.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f0e2bd'/%3E%3Cpath d='M9 9l14 14M23 9L9 23' stroke='%238e2b22' stroke-width='5'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="stil.css">
 <script type="importmap">{"imports":{"three":"./vendor/three-paket.js"}}</script>
@@ -27,6 +27,14 @@
 <button id="k-tasche" title="Tasche" hidden></button>
 <div id="rede" hidden><b></b><p></p><span aria-hidden="true">weiter</span></div>
 <div id="wahl" hidden></div>
+<form id="eingabe" class="papier" hidden autocomplete="off">
+  <label for="ausrede"></label>
+  <textarea id="ausrede" rows="2" enterkeyhint="send" autocapitalize="sentences"></textarea>
+  <div class="reihe"><button type="submit"></button><button type="button" id="k-zurueck"></button><span id="uebrig"></span></div>
+  <p id="eingabe-hinweis"></p>
+</form>
+<div id="warten" role="status" hidden><p></p><button type="button"></button></div>
+<p id="meldung" role="status" hidden></p>
 <p id="tipp" hidden>Wischen: ringsum umsehen. Zwei Finger: heranzoomen.</p>
 <aside id="notiz" class="papier" hidden></aside>
 
@@ -47,7 +55,7 @@
     <p class="unter">Die erfundene Insel</p>
     <p id="laden">Die Insel wird gezeichnet …</p>
     <div id="titelknoepfe" hidden></div>
-    <p class="fuss">Testversion 0.6.0</p>
+    <p class="fuss">Testversion 0.9.1</p>
   </div>
 </section>
 <script type="module" src="src/main.js"></script>

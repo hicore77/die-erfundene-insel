@@ -7,6 +7,13 @@ async function lade(n) { try { puffer[n] = await ac.decodeAudioData(await bytes(
 function spiele(n, laut = 1, schleife = false, tempo = 1) { if (!puffer[n]) return; const q = ac.createBufferSource(), g = ac.createGain(); q.buffer = puffer[n]; q.loop = schleife; q.playbackRate.value = tempo; g.gain.value = laut; q.connect(g).connect(summe); q.start(); return g; }
 function ton(f, f2, dauer, laut, art = 'sine', wann = 0) { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + wann; o.type = art; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + dauer); g.gain.setValueAtTime(laut, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dauer); o.connect(g).connect(summe); o.start(t); o.stop(t + dauer); }
 function rauschen(dauer, laut, f) { const b = ac.createBuffer(1, ac.sampleRate * dauer, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2; const q = ac.createBufferSource(), fi = ac.createBiquadFilter(), g = ac.createGain(); q.buffer = b; fi.type = 'bandpass'; fi.frequency.value = f; g.gain.value = laut; q.connect(fi).connect(g).connect(summe); q.start(); }
+// Live-Sätze sind nicht nachbearbeitet: Stille an den Rändern weglassen und so laut machen wie die Aufnahmen. Liefert Anfang, Ende, Verstärkung
+const LAUT = 0.13; // mittlere Lautstärke der festen Aufnahmen
+function zuschnitt(b) {
+  const d = b.getChannelData(0), r = b.sampleRate, f = Math.round(r * 0.02), n = Math.floor(d.length / f); let a = -1, z = 0, q = 0, m = 0, spitze = 0;
+  for (let i = 0; i < n; i++) { let e = 0; for (let j = i * f; j < (i + 1) * f; j++) { e += d[j] * d[j]; spitze = Math.max(spitze, Math.abs(d[j])); } e /= f; if (e > 1e-4) { if (a < 0) a = i; z = i + 1; q += e; m++; } }
+  if (a < 0) return [0, b.duration, 1]; return [Math.max(0, a * f / r - 0.05), Math.min(b.duration, z * f / r + 0.12), Math.min(3, 0.9 / spitze, LAUT / Math.sqrt(q / m))];
+}
 export const klang = {
   async starte() { // braucht eine Berührung oder einen Klick
     if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
@@ -20,12 +27,12 @@ export const klang = {
   // Lädt die Aufnahmen nach und nach im Hintergrund
   async vorrat(liste) { const l = [...liste]; await Promise.all([1, 2, 3].map(async () => { for (let k; (k = l.shift());) await hole(k).catch(() => {}); })); },
   stimmlaut(x) { laut = x; if (stimmweg) stimmweg.gain.value = x; },
-  // Spielt eine Aufnahme. „los“ meldet, wann sie wirklich beginnt (true) oder dass sie ausfällt (false)
-  sprich(k) {
-    jetzt?.stopp(); const s = { aus: false, quelle: null, stopp() { s.aus = true; if (jetzt === s) { jetzt = null; meer?.gain.setTargetAtTime(0.3, ac.currentTime, 0.4); } try { s.quelle?.stop(); } catch { /* schon zu Ende */ } } };
+  // Spielt eine Aufnahme (Schlüssel) oder einen Live-Satz (Versprechen auf die Datei). „los“ meldet, wann sie wirklich beginnt (true) oder dass sie ausfällt (false)
+  sprich(k, lage = 1) { // lage: höher oder tiefer als aufgenommen, 1 = unverändert
+    jetzt?.stopp(); const live = typeof k !== 'string', s = { aus: false, quelle: null, dauer: 0, stopp() { s.aus = true; if (jetzt === s) { jetzt = null; meer?.gain.setTargetAtTime(0.3, ac.currentTime, 0.4); } try { s.quelle?.stop(); } catch { /* schon zu Ende */ } } };
     s.los = (async () => {
       if (!ac || ac.state !== 'running') return false;
-      try { const b = await ac.decodeAudioData((await hole(k)).slice(0)); if (s.aus) return false; const q = s.quelle = ac.createBufferSource(); q.buffer = b; q.connect(messer); q.connect(stimmweg); q.onended = () => s.stopp(); q.start(); meer?.gain.setTargetAtTime(0.17, ac.currentTime, 0.15); return true; } catch (e) { console.warn('Stimme fehlt:', k, e.message); return false; }
+      try { const b = await ac.decodeAudioData((await (live ? k : hole(k))).slice(0)); if (s.aus) return false; const q = s.quelle = ac.createBufferSource(), [ab, bis, g] = live ? zuschnitt(b) : [0, b.duration, 1], v = ac.createGain(); q.buffer = b; q.playbackRate.value = lage; v.gain.value = g; s.dauer = (bis - ab) / lage; q.connect(v); v.connect(messer); v.connect(stimmweg); q.onended = () => s.stopp(); q.start(0, ab, bis - ab); meer?.gain.setTargetAtTime(0.17, ac.currentTime, 0.15); return true; } catch (e) { console.warn('Stimme fehlt:', live ? 'live' : k, e?.message || e?.code); return false; }
     })(); jetzt = s; return s;
   },
   // Lautstärke der laufenden Stimme für den Mund, 0 bis etwa 1, sonst null
