@@ -6,7 +6,9 @@ let blatt, klecksBild, maske, rest = 1;
 const PF = [[918, 520], [858, 590], [790, 545], [744, 474]], TEILE = 9, bz = (t) => [0, 1].map((k) => (1 - t) ** 3 * PF[0][k] + 3 * (1 - t) ** 2 * t * PF[1][k] + 3 * (1 - t) * t * t * PF[2][k] + t ** 3 * PF[3][k]);
 // Nahaufnahme von Heddas Vorratshaus: vier blasse Striche ergeben die Tür
 const TUER = [[505, 690], [505, 350], [705, 350], [705, 690], [505, 690]], tuerPunkt = (t) => { const i = Math.min(3, Math.floor(t * 4)), q = t * 4 - i; return [0, 1].map((k) => TUER[i][k] + (TUER[i + 1][k] - TUER[i][k]) * q); };
-let linie = bz, luecken = [], kohleBild = null; // je Lücke die noch nicht getroffenen Prüfpunkte
+// Nahaufnahme des Kaffeesees: neun Bleistiftbuchstaben, vier davon sollen weg. Danach ist davor Platz für ein T
+const WORT = [...'KAFFEESEE'], BX = (i) => 600 + (i - 4) * 100, BY = 440, tPunkt = (t) => (t < 0.5 ? [BX(3) - 46 + t * 2 * 92, BY - 62] : [BX(3), BY - 62 + (t - 0.5) * 2 * 124]);
+let reste = [], linie = bz, luecken = [], kohleBild = null; // je Lücke die noch nicht getroffenen Prüfpunkte
 function strecke(g, a, b, n = 10) { g.beginPath(); for (let i = 0; i <= n; i++) g[i ? 'lineTo' : 'moveTo'](...bz(a + (b - a) * i / n)); g.stroke(); }
 
 function kleckspfad(g, x, y, s) { g.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 2, r = s * (1 + 0.13 * Math.sin(a * 5 + 1) + 0.09 * Math.sin(a * 9) + 0.2 * Math.max(0, Math.sin(a * 3 + 2)) ** 6); g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r * 0.86); } g.closePath(); }
@@ -27,7 +29,7 @@ function zeichneBlatt(z) {
   g.lineCap = 'round'; g.strokeStyle = '#5a3a20'; g.lineWidth = 6; for (let i = 0; i < TEILE; i += 2) strecke(g, i / TEILE, (i + 1) / TEILE); if (z.pfadFrei) { g.strokeStyle = 'rgba(18,14,14,.88)'; g.lineWidth = 7; strecke(g, 0, 1, 60); } g.lineCap = 'butt';
   // Beschriftung
   g.fillStyle = '#2b1c10'; g.textAlign = 'center'; const t = (s, x, y, f) => { g.font = f; g.fillText(s, x, y); };
-  t('Ungefähr', 600, 590, `64px ${fell}`); t('Vorläufig', 690, 492, `italic 27px ${fell}`); t('Weg, vermutlich', 880, 694, `italic 22px ${fell}`); t('Maßstabstrand', 1010, 548, `italic 27px ${fell}`); t('hier ungeheuer', 210, 250, `italic 32px ${fell}`); t('Position: ungefähr', 1000, 118, `italic 25px ${fell}`);
+  t('Ungefähr', 600, 590, `64px ${fell}`); g.fillStyle = 'rgba(70,66,72,.82)'; t(z.see !== 'tasse' || !z.kaff ? 'Kaffeesee' : z.seeFrei ? 'Teesee' : '   eesee', 520, 438, `italic 24px ${fell}`); g.fillStyle = '#2b1c10'; t('Vorläufig', 690, 492, `italic 27px ${fell}`); t('Weg, vermutlich', 880, 694, `italic 22px ${fell}`); t('Maßstabstrand', 1010, 548, `italic 27px ${fell}`); t('hier ungeheuer', 210, 250, `italic 32px ${fell}`); t('Position: ungefähr', 1000, 118, `italic 25px ${fell}`);
   g.save(); g.translate(238, 292); g.lineWidth = 3; g.strokeStyle = '#2b1c10'; g.beginPath(); for (let i = 0; i < 4; i++) g.arc(-60 + i * 40, 20, 18, Math.PI, 0); g.stroke(); g.beginPath(); g.arc(-88, 6, 12, 0, 7); g.stroke(); g.restore();
   g.save(); g.translate(270, 118); g.textAlign = 'center'; t('Die Insel', 0, 0, `44px ${fell}`); t('nach bestem Wissen gezeichnet von B. Kringel', 0, 32, `italic 21px ${fell}`); g.restore();
   // Kompass, Maßstab
@@ -52,15 +54,37 @@ function zeichneHaus() {
   g.fillStyle = '#2b1c10'; g.textAlign = 'center'; const t = (s, x, y, f) => { g.font = f; g.fillText(s, x, y); }; t('Ausschnitt: Vorratshaus', 600, 782, `40px ${fell}`); t('Tür, siehe später', 1010, 420, `italic 27px ${fell}`); zug([[930, 440], [800, 520], [722, 520]], 2);
   g.strokeStyle = 'rgba(95,95,105,.42)'; for (let k = 0; k < 2; k++) zug(TUER.map(([x, y], i) => [x + k * 3, y + (i % 2) * k * 3]), 2.4); g.beginPath(); g.arc(676, 530, 10, 0, 7); g.stroke(); return c;
 }
+function buchstabe(g, b, i, staerke = 1) { g.save(); g.translate(BX(i), BY + 62 + Math.sin(i * 2.3) * 5); g.rotate(Math.sin(i * 1.7) * 0.03); g.font = `176px ${fell}`; g.textAlign = 'center'; const r = (n) => Math.abs(Math.sin(i * 12.9 + n * 78.2) * 43758.5) % 1; for (let k = 0; k < 5; k++) { g.fillStyle = `rgba(74,72,82,${0.24 * staerke})`; g.fillText(b, (r(k) - 0.5) * 6, (r(k + 9) - 0.5) * 6); } g.restore(); }
+function zeichneSee(z, modus) {
+  const c = document.createElement('canvas'); c.width = B; c.height = H; const g = c.getContext('2d'), v = g.createRadialGradient(B / 2, H / 2, 200, B / 2, H / 2, 760); v.addColorStop(0, '#f6e9c6'); v.addColorStop(1, '#d9bf86'); g.fillStyle = v; g.fillRect(0, 0, B, H); g.strokeStyle = '#2b1c10'; g.lineWidth = 3; g.strokeRect(22, 22, B - 44, H - 44);
+  // Der Fleck: kräftiger Rand, zweiter Abdruck, Spritzer, in der Mitte ein Hauch
+  g.save(); g.translate(600, 420); g.scale(1.42, 1); const f = g.createRadialGradient(0, 0, 60, 0, 0, 330); f.addColorStop(0, 'rgba(120,70,25,.07)'); f.addColorStop(0.86, 'rgba(120,70,25,.12)'); f.addColorStop(1, 'rgba(120,70,25,.3)'); g.fillStyle = f; g.beginPath(); g.arc(0, 0, 330, 0, 7); g.fill(); g.strokeStyle = 'rgba(100,54,16,.5)'; g.lineWidth = 22; g.beginPath(); g.arc(0, 0, 326, 0.4, 6.0); g.stroke(); g.strokeStyle = 'rgba(100,54,16,.28)'; g.lineWidth = 8; g.beginPath(); g.arc(9, 5, 348, 1.1, 4.4); g.stroke(); g.fillStyle = 'rgba(100,54,16,.4)'; [[372, 190, 9], [392, 160, 5], [-380, -170, 8], [-360, 215, 6], [352, -230, 7]].forEach(([x, y, r]) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }); g.restore();
+  // Der Bewohner, klein und schlecht getroffen
+  g.strokeStyle = '#2b1c10'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(560, 268); g.bezierCurveTo(545, 215, 575, 205, 570, 172); g.bezierCurveTo(566, 140, 618, 138, 624, 164); g.lineTo(598, 178); g.bezierCurveTo(602, 215, 580, 225, 596, 268); g.stroke(); for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(645 + i * 46, 268, 19 - i * 4, Math.PI, 0); g.stroke(); } g.beginPath(); g.arc(590, 158, 3, 0, 7); g.stroke(); g.lineCap = 'butt';
+  g.fillStyle = '#2b1c10'; g.textAlign = 'center'; g.font = `40px ${fell}`; g.fillText('Ausschnitt: Kaffeefleck', 600, 806); g.font = `italic 27px ${fell}`; g.fillText('Tasse stand hier', 600, 640);
+  WORT.forEach((b, i) => { if (i > 3) buchstabe(g, b, i); else if (modus === 'tee') buchstabe(g, b, i, 0.08); });
+  if (modus === 'tee') { g.strokeStyle = 'rgba(95,95,105,.5)'; g.lineWidth = 3; g.setLineDash([9, 9]); g.beginPath(); g.moveTo(...tPunkt(0)); g.lineTo(...tPunkt(0.499)); g.moveTo(...tPunkt(0.5)); g.lineTo(...tPunkt(1)); g.stroke(); g.setLineDash([]); }
+  return c;
+}
 // modus: null zum Ansehen, sonst die Arbeit, die ansteht
 export function vorbereiten(z, modus) {
   const tuer = modus === 'tuer'; linie = tuer ? tuerPunkt : bz; blatt = tuer ? zeichneHaus() : zeichneBlatt(z); maske = null; luecken = []; if (tuer) for (let i = 0; i < 4; i++) luecken.push([0.1, 0.35, 0.65, 0.9].map((q) => tuerPunkt((i + q) / 4))); else for (let i = 1; i < TEILE; i += 2) luecken.push([0.2, 0.5, 0.8].map((q) => bz((i + q) / TEILE))); kohleBild = document.createElement('canvas'); kohleBild.width = B; kohleBild.height = H; klecksBild = document.createElement('canvas'); klecksBild.width = B; klecksBild.height = H; rest = 1;
-  if (z.felsWeg || tuer ) return;
+  if (modus === 'kaff' || modus === 'tee') { blatt = zeichneSee(z, modus); linie = tPunkt; luecken = modus === 'tee' ? [0, 0.5].map((a) => [0.06, 0.25, 0.44].map((q) => tPunkt(a + q))) : []; if (modus === 'kaff') { const g = klecksBild.getContext('2d', { willReadFrequently: true }); for (let i = 0; i < 4; i++) buchstabe(g, WORT[i], i); reste = [0, 1, 2, 3].map((i) => ({ voll: Math.max(1, tinte(i)), da: true })); } return; }
+  if (z.felsWeg || tuer) return;
   const g = klecksBild.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#0c0d15'; kleckspfad(g, KL.x, KL.y, 40); g.fill(); [[-66, 20, 8], [62, -26, 9], [50, 40, 6], [-48, -40, 5], [78, 10, 4]].forEach(([x, y, r]) => { g.beginPath(); g.arc(KL.x + x, KL.y + y, r, 0, 7); g.fill(); });
   g.fillStyle = 'rgba(150,170,220,.5)'; g.beginPath(); g.ellipse(KL.x - 13, KL.y - 15, 9, 5, -0.6, 0, 7); g.fill();
   maske = zaehle();
 }
 function zaehle() { const d = klecksBild.getContext('2d').getImageData(KL.x - 90, KL.y - 70, 180, 140).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] > 90) n++; return n; }
+const tinte = (i) => { const d = klecksBild.getContext('2d').getImageData(BX(i) - 50, BY - 75, 100, 160).data; let n = 0; for (let k = 3; k < d.length; k += 16) if (d[k] > 60) n++; return n; };
+// Welcher Buchstabe liegt unter dem Finger? -1 = keiner
+export const amBuchstaben = (p) => (Math.abs(p.y - BY) > 95 ? -1 : WORT.findIndex((_, i) => Math.abs(p.x - BX(i)) < 50));
+export const wort = WORT, buchstabenOrt = (i) => ({ x: BX(i), y: BY });
+// Reibt an K, A, F und F und liefert, wie viele davon noch zu lesen sind
+export function reibeWort(a, b) {
+  const g = klecksBild.getContext('2d'); g.globalCompositeOperation = 'destination-out'; g.lineCap = 'round'; g.lineWidth = 44; g.strokeStyle = 'rgba(0,0,0,.8)'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x + 0.01, b.y); g.stroke(); g.globalCompositeOperation = 'source-over';
+  reste.forEach((r, i) => { if (r.da && tinte(i) / r.voll < 0.35) { r.da = false; g.clearRect(BX(i) - 50, BY - 95, 100, 200); } }); return reste.filter((r) => r.da).length;
+}
 export function male(ziel) { const g = ziel.getContext('2d'); g.drawImage(blatt, 0, 0); g.drawImage(klecksBild, 0, 0); g.drawImage(kohleBild, 0, 0); }
 // Reibt von a nach b, liefert den Rest des Kleckses (1 = ganz, 0 = weg)
 export function reibe(a, b) { const g = klecksBild.getContext('2d'); g.globalCompositeOperation = 'destination-out'; g.lineCap = 'round'; g.lineWidth = 34; g.strokeStyle = 'rgba(0,0,0,.75)'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x + 0.01, b.y); g.stroke(); g.globalCompositeOperation = 'source-over'; rest = zaehle() / Math.max(1, maske); return rest; }

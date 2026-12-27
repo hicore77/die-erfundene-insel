@@ -4,7 +4,9 @@ export const stimmen = {
   enno: { id: '09dec3bd3e1642ea873ea0855d09c3c1', name: 'Sven Eifler', art: 'amtlich, trocken' },
   kuno: { id: '46d7f044534b48ebab8ffa26c7fc3523', name: 'Harley D. Bieder', art: 'übereifrig, streng', filter: 'asetrate=44100*1.06,aresample=44100,atempo=0.98' },
   fels: { id: '52c4b7e78af343d7aed558478a19e6cb', name: 'Jens', art: 'gemächlich, mürrisch', filter: 'asetrate=44100*0.8,aresample=44100,atempo=1.12,aecho=0.8:0.5:28:0.22' },
-  hedda: { id: 'b5b77e8422b948efbf13be1e567a406c', name: 'Amelie (Fish Official)', art: 'herzlich, verschmitzt', beiseite: '[beiseite, trocken]' }
+  hedda: { id: 'b5b77e8422b948efbf13be1e567a406c', name: 'Amelie (Fish Official)', art: 'herzlich, verschmitzt', beiseite: '[beiseite, trocken]' },
+  hier: { id: '970654b23d4b41f4bb2fd6ba838e3259', name: 'Gute-Nacht-Geschichte', art: 'todmüde, sanft, höflich', filter: 'asetrate=44100*0.9,aresample=44100,atempo=1.05' },
+  gast: { id: '2c96d68b356b422a8c7036e75a042112', name: 'Thomas', art: 'aufgeregt, pflichtbewusst', filter: 'asetrate=44100*1.08,aresample=44100' }
 };
 // Schlüssel des Satzes: wie er gespielt wird. Alle anderen bekommen die Grundart der Figur.
 export const regie = {

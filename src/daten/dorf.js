@@ -2,7 +2,7 @@
 // Hierher führen zwei Wege: route 'weg' endet auf dem Dorfplatz, route 'umweg' in Heddas Hinterhof.
 
 // Steht auf dem Vorhang, während der Ort aufgebaut wird
-export const anreise = { weg: 'Achthundertelf Schritte später …', umweg: 'Einige Wurzeln, zwei Spinnweben und einen Zaun später …' };
+export const anreise = { weg: 'Achthundertelf Schritte später …', umweg: 'Einige Wurzeln, zwei Spinnweben und einen Zaun später …', see: 'Hundert Schritte zurück ins Dorf …' };
 
 export const figuren = {
   hedda: { name: 'Hedda Fußnote', farbe: '#f2a7c0' }
@@ -14,9 +14,19 @@ export const gegenstaende = {
   seil: { name: 'Seile', text: 'Drei Seile, ordentlich aufgerollt. Auf dem Anhänger steht: „Seil, vermutlich“.' }
 };
 
+// Den See ändert Bastian nur dort, wo er sieht, was dabei herauskommt
+const erstAmSee = { wenn: { see: 'tasse', seeFrei: false }, tue: [['sag', 'bastian', 'Das mache ich am See. Dann sehe ich wenigstens gleich, was ich angerichtet habe.']] };
+const tausch = [
+  ['nimm', 'oeffnung'], ['gib', 'nachtruhe'], ['klang', 'nehmen'], ['szene', 'tausch'], ['setze', 'getauscht', true],
+  ['sag', 'hedda', '„Durchgehend geöffnet“! Das ist ja noch schöner als die Suppe. Fußnote: Alles ist schöner als die Suppe.'],
+  ['sag', 'bastian', 'Dafür nehme ich die Nachtruhe mit.'],
+  ['sag', 'hedda', 'Bitte. Ich hatte sie nie.']
+];
+
 export const kombinationen = {
-  'karte+kohle': [['karte', 'tuer']],
-  'brot+karte': [['sag', 'bastian', 'Radieren? Im Dorf wohnen Leute. Am Ende fehlt jemandem das Dach.']],
+  'karte+kohle': [erstAmSee, { tue: [['karte', 'tuer']] }],
+  'karte+knoedel': [erstAmSee, { tue: [['sag', 'bastian', 'Radieren mit Knödel. Nur nicht hier, hier wohnt die Köchin.']] }],
+  'brot+karte': [erstAmSee, { tue: [['sag', 'bastian', 'Radieren? Im Dorf wohnen Leute. Am Ende fehlt jemandem das Dach.']] }],
   'karte+treibholz': [['sag', 'bastian', 'Holz auf Papier. So ähnlich fing das Papier auch an.']],
   'karte+nassholz': [['sag', 'bastian', 'Nasses Holz an meine Karte? Der Kaffeefleck reicht mir.']],
   'kohle+treibholz': [['sag', 'bastian', 'Ich könnte ein Gesicht darauf malen. Dann müsste ich ihm aber einen Namen geben.']]
@@ -49,6 +59,12 @@ export const dinge = {
     mit: {
       karte: [{ tue: [['sag', 'hedda', 'Hübsch. Mein Haus ist schief. Fußnote: Es war gerade, bis es jemand so gezeichnet hat.']] }],
       zwieback: [{ tue: [['sag', 'hedda', 'Schiffszwieback! Den hebe ich auf. Fußnote: Mir fehlt noch eine Stufe an der Treppe.']] }],
+      oeffnung: [{ tue: tausch }],
+      nachtruhe: [{ tue: [['sag', 'hedda', 'Getauscht ist getauscht. Fußnote: Ich habe seit eben durchgehend geöffnet, ich habe gar keine Zeit für Reklamationen.']] }],
+      kamille: [{ tue: [['sag', 'hedda', 'Ziehen lassen, trinken, hinlegen. Fußnote: In dieser Reihenfolge. Mein Onkel hat es andersherum versucht.']] }],
+      tuch: [{ tue: [['sag', 'hedda', 'Das Tuch bekomme ich wieder. Fußnote: gebügelt.']] }],
+      teebeutel: [{ tue: [['sag', 'hedda', 'So große Tassen habe ich nicht. Fußnote: Aber ich höre, Sie haben da etwas in Aussicht.']] }],
+      knoedel: [{ tue: [['sag', 'hedda', 'Umtausch ausgeschlossen. Fußnote: Aus gutem Grund.']] }],
       brot: [{ tue: [['sag', 'hedda', 'Ist das ein Knödel? Fußnote: Falls nein, dann bitte weg von meinen Knödeln.']] }],
       kohle: [{ tue: [['sag', 'hedda', 'Damit schreibe ich sonst die Speisekarte. Fußnote: Sie besteht aus einem Wort.']] }],
       treibholz: [{ tue: [['sag', 'hedda', 'Für den Herd, sehr aufmerksam. Fußnote: Trocken brennt es sauber, nass qualmt es wie mein Onkel.']] }],
@@ -176,7 +192,7 @@ export const dinge = {
     name: 'Wegweiser zu Griets Lager', tat: 'Hingehen',
     ansehen: [{ tue: [['sag', 'bastian', '„Griets Lager, hundert Schritte. Ohne Seile zweihundert, wegen Rückweg.“']] }],
     nutzen: [
-      { wenn: { 'hat:seil': true }, tue: [['ende']] },
+      { wenn: { 'hat:seil': true }, tue: [['ort', 'see']] },
       { wenn: { tuer: '' }, tue: [['sag', 'bastian', 'Griet kenne ich nicht. Ich frage lieber erst jemanden, der sie kennt.']] },
       { tue: [['sag', 'bastian', 'Ohne Seile nimmt Griet mich nicht mit. Und die Seile liegen in einem Haus ohne Tür.']] }
     ]
@@ -188,10 +204,44 @@ export const dinge = {
     nutzen: [{ tue: [['sag', 'bastian', 'Zurück zu Enno? Er würde meine Abwesenheit vermessen und sie zu kurz finden.']] }]
   },
 
+  nachtschild: {
+    name: 'Schild „Nachtruhe“', tat: 'Abnehmen',
+    nameWenn: [{ wenn: { getauscht: true }, name: 'Schild „Durchgehend geöffnet“' }],
+    ansehen: [
+      { wenn: { getauscht: true }, tue: [['sag', 'bastian', '„Durchgehend geöffnet“. Heddas Suppe kennt jetzt keinen Feierabend mehr. Es tut mir für alle leid.']] },
+      { tue: [['sag', 'bastian', 'Neben der Tür hängt ein Schild: „Nachtruhe“. Von irgendwo hinter dem Dorf singt jemand dagegen an.']] }
+    ],
+    nutzen: [
+      { wenn: { getauscht: true }, tue: [['sag', 'hedda', 'Das bleibt hängen! Fußnote: Heute war schon jemand da. Sie.']] },
+      { wenn: { 'hat:oeffnung': true }, tue: [['sag', 'hedda', 'Das Schild nehmen und ein Loch dalassen? Fußnote: Ein leerer Nagel ist schlechte Werbung.'], ['sag', 'bastian', 'Ich hätte da zufällig ein anderes.'], ...tausch] },
+      { wenn: { see: 'heilwasser' }, tue: [['sag', 'hedda', 'Das Schild nehmen und ein Loch dalassen? Fußnote: Ein leerer Nagel ist schlechte Werbung. Bringen Sie mir ein besseres, dann reden wir.']] },
+      { tue: [['sag', 'hedda', 'Hände weg, das hängt da wegen des Gesangs. Fußnote: Es hilft nicht. Aber ich habe es gesagt.']] }
+    ],
+    mit: {
+      oeffnung: [{ tue: tausch }],
+      kohle: [{ tue: [['sag', 'bastian', 'Ich schreibe „bitte“ dazu. Nein. Dann hält sich erst recht niemand daran.']] }]
+    }
+  },
+
+  waescheleine: {
+    name: 'Wäscheleine', tat: 'Abnehmen',
+    ansehen: [{ tue: [['sag', 'bastian', 'Geschirrtücher, Schürzen, ein einzelner Strumpf. Der Strumpf hat eine eigene Klammer mit Namen.']] }],
+    nutzen: [
+      { wenn: { see: 'tee', seeFrei: false, 'hat:tuch': false, 'hat:teebeutel': false }, tue: [['gib', 'tuch'], ['klang', 'nehmen'], ['sag', 'bastian', 'Ein Geschirrtuch, dünn und sauber. Ich hinterlasse dafür ein schlechtes Gewissen. Es trocknet noch.']] },
+      { wenn: { see: 'tee' }, tue: [['sag', 'bastian', 'Eins genügt. Den Strumpf rühre ich nicht an, der gehört jemandem mit Klammern.']] },
+      { tue: [['sag', 'bastian', 'Fremde Wäsche nehme ich nur im Notfall ab. Noch ist nur alles schiefgegangen, das ist kein Notfall.']] }
+    ],
+    mit: { seil: [{ tue: [['sag', 'bastian', 'Drei Leinen mehr, und Hedda wäscht auch noch für die Nachbarinsel.']] }] }
+  },
+
   kamille: {
     name: 'Blumenkasten', tat: 'Pflücken',
     ansehen: [{ tue: [['sag', 'bastian', 'Kamille. Beruhigt den Magen, sogar durch bloßes Danebenstehen.']] }],
-    nutzen: [{ tue: [['sag', 'hedda', 'Finger weg von meiner Kamille! Fußnote: Sie bekommen welche, wenn Ihnen schlecht ist.'], ['sag', 'bastian', 'Mir ist nicht schlecht.'], ['sag', 'hedda', 'Sie haben die Suppe noch nicht probiert.']] }]
+    nutzen: [
+      { wenn: { uebel: true, 'hat:kamille': false, 'hat:teebeutel': false, seeFrei: false }, tue: [['gib', 'kamille'], ['klang', 'nehmen'], ['sag', 'hedda', 'Nehmen Sie, nehmen Sie. Fußnote: So grün wie Sie ist hier sonst nur der Käse.'], ['sag', 'bastian', 'Ein ganzer Strauß. So viel Magen habe ich gar nicht.']] },
+      { wenn: { uebel: true }, tue: [['sag', 'bastian', 'Mir geht es wieder besser. Ich möchte es dabei belassen.']] },
+      { tue: [['sag', 'hedda', 'Finger weg von meiner Kamille! Fußnote: Sie bekommen welche, wenn Ihnen schlecht ist.'], ['sag', 'bastian', 'Mir ist nicht schlecht.'], ['sag', 'hedda', 'Sie haben die Suppe noch nicht probiert.']] }
+    ]
   },
 
   buegeltisch: {
@@ -232,6 +282,12 @@ export const dinge = {
 export const gespraeche = {
   hedda: {
     anfang: [
+      { wenn: { seeFrei: true }, zeilen: [['hedda', 'Hören Sie das? Nichts. Fußnote: Ich habe vor Schreck die Suppe umgerührt.']] },
+      { wenn: { see: 'heilwasser', getauscht: true }, zeilen: [['hedda', 'Durchgehend geöffnet! Fußnote: Ich müsste jetzt nur noch jemanden finden, der durchgehend isst.']] },
+      { wenn: { see: 'heilwasser' }, zeilen: [['hedda', 'Drei Leute im Bademantel haben gefragt, ob die Suppe ärztlich angeordnet ist. Fußnote: Seit heute ja.']] },
+      { wenn: { see: 'tee', uebel: true }, zeilen: [['hedda', 'Na, wieder Farbe im Gesicht? Fußnote: Ich meine eine andere.']] },
+      { wenn: { see: 'tee' }, zeilen: [['hedda', 'Der ganze See ist jetzt Tee, höre ich. Und das Ungeheuer spreizt einen Arm ab. Fußnote: Es singt trotzdem.']] },
+      { wenn: { see: 'tasse' }, zeilen: [['hedda', 'Sie waren das also mit dem Kaffee. Fußnote: Das Dorf schläft seit drei Wochen nicht. Wir haben Ihnen einen Dankesbrief geschrieben, er ist sehr kurz.']] },
       { wenn: { 'hat:seil': true }, zeilen: [['hedda', 'Immer noch hier? Griet wartet nicht gern. Fußnote: Griet wartet überhaupt nicht.']] },
       { wenn: { heddaBekannt: false, route: 'umweg' }, zeilen: [
         ['hedda', 'So, der Herr vom Hinterhof. Ich bin Hedda, mir gehört die „Legende“. Fußnote: Vorn stehen die Gäste, hinten stehen die Eimer. Sie dürfen jetzt vorn stehen.'],
@@ -270,6 +326,30 @@ export const gespraeche = {
       { text: 'Womit zieht man einen Strich nach?', wenn: { tuer: 'vergessen', tuerOffen: false }, zeilen: [
         ['hedda', 'Ich schreibe die Speisekarte mit Kohle aus dem Herd. Fußnote: Die Wand lassen Sie in Ruhe. Klären Sie das mit Ihrer Karte.']
       ] },
+      { text: 'Am See singt jemand und lässt mich nicht vorbei.', wenn: { hierBekannt: true, see: '' }, zeilen: [
+        ['hedda', 'Das Ungeheuer. Es findet seit drei Wochen keinen Schlaf. Fußnote: wir auch nicht. Ich habe ein Schild aufgehängt.'],
+        ['hedda', 'Es fragt jeden, warum es in Kaffee wohnt. Fußnote: Bisher wusste es keiner. Sie werden gerade rot.']
+      ] },
+      { text: 'Wie wird man Kurgäste los?', wenn: { see: 'heilwasser', schildAb: false }, zeilen: [
+        ['hedda', 'Gar nicht. Sie baden, solange da ein Schild steht, das es erlaubt. Fußnote: Kurgäste glauben alles, was gedruckt ist.']
+      ] },
+      { text: 'Tauschen wir Schilder?', wenn: { 'hat:oeffnung': true }, zeilen: [], tue: tausch },
+      { text: 'Einen Teller Suppe, bitte.', wenn: { see: 'tee', uebel: false, seeFrei: false }, zeilen: [
+        ['hedda', 'Sie bestellen sie? Freiwillig? Fußnote: Setzen Sie sich vorher hin. Ach so, die Stühle.']
+      ], tue: [
+        ['klang', 'wasser'], ['setze', 'uebel', true],
+        ['sag', 'bastian', 'Sie schmeckt nach Fisch, nach Käse und ganz leicht nach Zange.'],
+        ['sag', 'bastian', 'Mir ist schlecht.'],
+        ['sag', 'hedda', 'Na also. Dann dürfen Sie jetzt an die Kamille. Fußnote: So trägt sich hier ein Geschäft das andere.']
+      ] },
+      { text: 'Womit hält man lose Blüten zusammen?', wenn: { see: 'tee', 'hat:kamille': true, 'hat:tuch': false }, zeilen: [
+        ['hedda', 'Mit einem Teebeutel. Fußnote: In Seegröße habe ich keine. Höchstens Geschirrtücher, die hängen hinten auf der Leine.']
+      ] },
+      { text: 'Haben Sie etwas Weiches aus Brot?', wenn: { see: 'tasse', kaff: false, 'hat:knoedel': false }, zeilen: [
+        ['hedda', 'Knödel von gestern. Fußnote: Gestern waren es auch schon die von gestern.'],
+        ['bastian', 'Wunderbar. Ich möchte damit radieren.'],
+        ['hedda', 'Das ist das Netteste, was je jemand damit vorhatte.']
+      ], tue: [['gib', 'knoedel'], ['klang', 'nehmen']] },
       { text: 'Ich schaue mich noch um.', schluss: true, zeilen: [['hedda', 'Gern. Fußnote: Nur schauen kostet nichts, die Suppe auch nicht. Das sollte Ihnen zu denken geben.']] }
     ]
   },
@@ -338,6 +418,27 @@ export const blaetter = {
 
 // Freiwillige Hilfe in Stufen
 export const hilfe = [
+  { wenn: { see: 'heilwasser', seeFrei: false, 'hat:nachtruhe': true }, stufen: ['Du hast das Schild „Nachtruhe“. Ein Schild gilt erst, wenn es hängt.', 'Geh zurück zum See und hänge es an den leeren Pfosten.'] },
+  { wenn: { see: 'heilwasser', seeFrei: false, 'hat:oeffnung': true }, stufen: [
+    'Die Kurgäste befolgen jedes gedruckte Schild. Hängt hier im Dorf ein passenderes?',
+    'Neben der Tavernentür hängt „Nachtruhe“. Hedda will dort keinen leeren Nagel.',
+    'Benutze das Schild „Durchgehend geöffnet“ mit dem Schild „Nachtruhe“.'
+  ] },
+  { wenn: { see: 'heilwasser', seeFrei: false }, stufen: ['Am See baden Kurgäste, und Hier darf nicht schlafen. Woher wissen sie, dass sie baden sollen?', 'Nimm am See das Schild „Durchgehend geöffnet“ vom Pfosten und bring es Hedda.'] },
+  { wenn: { see: 'tee', seeFrei: false, 'hat:teebeutel': true }, stufen: ['Der Riesenteebeutel ist fertig. Am See wartet das Wasser dazu.'] },
+  { wenn: { see: 'tee', seeFrei: false, 'hat:kamille': true, 'hat:tuch': true }, stufen: ['Blüten und Tuch zusammen ergeben etwas, das man ziehen lassen kann.', 'Lege in der Tasche Kamille und Geschirrtuch zusammen.'] },
+  { wenn: { see: 'tee', seeFrei: false, 'hat:kamille': true }, stufen: ['Lose Blüten schwimmen nur herum. Du brauchst einen Beutel aus dünnem Stoff.', 'Im Hinterhof trocknet Wäsche. Nimm ein Geschirrtuch von der Leine.'] },
+  { wenn: { see: 'tee', seeFrei: false, uebel: true }, stufen: ['Dir ist schlecht genug. Jetzt darfst du an Heddas Blumenkasten.'] },
+  { wenn: { see: 'tee', seeFrei: false }, stufen: [
+    'Schwarztee hält wach. Welche Pflanze im Dorf macht ruhig?',
+    'Hedda hat Kamille im Blumenkasten. Sie gibt sie nur Leuten, denen schlecht ist.',
+    'Bestell bei Hedda einen Teller Suppe und pflücke danach die Kamille.'
+  ] },
+  { wenn: { see: 'tasse', seeFrei: false, kaff: true, 'hat:kohle': true }, stufen: ['Kohle hast du. Zeichne am See ein T vor EESEE.'] },
+  { wenn: { see: 'tasse', seeFrei: false, kaff: true }, stufen: ['Auf der Karte fehlt ein T. Zum Zeichnen brauchst du Kohle.', 'Greif in Heddas Herd.'] },
+  { wenn: { see: 'tasse', seeFrei: false, 'hat:knoedel': true }, stufen: ['Mit dem Knödel kannst du radieren. Geh zurück zum See und benutze dort die Karte.'] },
+  { wenn: { see: 'tasse', seeFrei: false, 'hat:brot': true }, stufen: ['Mit dem Brotradierer kannst du radieren. Geh zurück zum See und benutze dort die Karte.'] },
+  { wenn: { see: 'tasse', seeFrei: false }, stufen: ['Bleistift radiert man mit weichem Brot. Wer hat hier Essen, das weicher ist, als es sein sollte?', 'Frag Hedda nach etwas Weichem aus Brot.'] },
   { wenn: { 'hat:seil': true }, stufen: ['Du hast die Seile. Folge dem Wegweiser zu Griets Lager.'] },
   { wenn: { tuerOffen: true }, stufen: ['Das Vorratshaus hat jetzt eine Tür.', 'Geh hinein und hol die Seile.'] },
   { wenn: { tuer: '' }, stufen: [
@@ -375,4 +476,4 @@ export const verlaeufe = {
   vergessen: { titel: 'Vergessen', satz: 'Bastian gab zu, dass er die Tür vergessen hat. Hedda erzählt es seitdem jedem Gast. Es gab noch keinen zweiten.' }
 };
 
-export const anfangszustand = { tuer: '', tuerOffen: false, kopf: false, heddaBekannt: false };
+export const anfangszustand = { tuer: '', tuerOffen: false, kopf: false, heddaBekannt: false, getauscht: false };
