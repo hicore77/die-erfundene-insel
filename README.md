@@ -1,7 +1,7 @@
 # Insel Ungefähr
 
 Die erfundene Insel. Ein Point-and-Click-Adventure in 3D für den Browser, mit Maus, Touchpad und Touch.
-Testversion 0.9.0: der Maßstabstrand mit vier Wegen ins Dorf und das Dorf Vorläufig mit dem Haus ohne Tür, drei Lösungen und zwei Ankünften. Neu ist der weiße Fleck: ein Umweg, den die KI in jeder Partie neu erfindet.
+Testversion 0.9.1: der Maßstabstrand mit vier Wegen ins Dorf und das Dorf Vorläufig mit dem Haus ohne Tür, drei Lösungen und zwei Ankünften. Neu ist der weiße Fleck: ein Umweg, den die KI in jeder Partie neu erfindet.
 
 - Ausprobieren: `npm start`, dann http://localhost:8080
 - Prüfen: `npm install`, dann `npm test` (Rätsellogik und alle Verläufe im echten Browser)

@@ -39,7 +39,7 @@ export const anfangszustand = { fleckOffen: false, wesenBekannt: false, s1: fals
 export const umweg = {
   kopf: 'Was ist auf dem weißen Fleck?', platzhalter: 'Ein Bahnhof für Möwen, ein Museum für Löcher …', knopf: 'Einzeichnen', knopfLeer: 'Überrasch mich', zurueck: 'Zurück', laenge: 120, leer: true,
   hinweis: 'Die KI erfindet daraus live einen Ort mit eigenem Rätsel. Das dauert etwa eine halbe Minute und zählt zu deinem Claude-Kontingent.',
-  stimmen: false, // Live-Stimmen im Umweg kosten Geld (dienst/stimme.js), daher erst nach Heikos Freigabe
+  stimmen: true, // Live-Stimmen im Umweg, etwa 5 Cent je Umweg, freigegeben von Heiko am 27.12.2026 (dienst/stimme.js)
   hinweisStimme: 'Die Stimmen kosten etwa fünf Cent.',
   warten: ['Bastian spitzt die Kohle …', 'Das Papier überlegt noch …', 'Irgendwo wird ein Rätsel zusammengeschraubt …', 'Ein Prüfer läuft den Weg schon einmal ab …'],
   entsteht: 'Da entsteht gerade:', nochmal: 'Das Rätsel ging nicht auf. Es wird umgebaut …',
