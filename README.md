@@ -7,7 +7,7 @@ Testversion 0.10.0: der Maßstabstrand mit vier Wegen ins Dorf und das Dorf Vorl
 - Prüfen: `npm install`, dann `npm test` (Rätsellogik und alle Verläufe im echten Browser)
 - `src/daten`: Gespräche, Dinge und Rätsel als reine Daten
 - `src/daten/ausreden.js`: eigene Ausreden, auf die Enno live antwortet: Rolle, Regeln und erlaubte Ausgänge
-- `src/daten/fleck.js`: der weiße Fleck: Bausteine, Rolle der KI und drei fertige Umwege als Ersatz
+- `src/daten/fleck.js`: der weiße Fleck: Bausteine, Rolle der KI und vier fertige Umwege als Ersatz
 - `src/daten/see.js`: der Kaffeesee; `src/welt/ungeheuer.js` baut Hier und die Kurgäste ohne Modelldateien
 - `src/umweg.js`: liest den Bauplan der KI, spielt ihn vorab durch und lässt nur lösbare Umwege ins Spiel
 - `src/ki.js`: Verbindung zur KI; ohne sie zeigt das Spiel nur die fertigen Antworten
