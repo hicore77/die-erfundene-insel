@@ -23,7 +23,7 @@ let laedt = true; // solange ein Ort aufgebaut wird, stehen Bild und Kamera stil
 const bauten = { strand: baueStrand, dorf: baueDorf, fleck: baueFleck };
 
 const $ = (id) => document.getElementById(id), an = (e, x = true) => { e.hidden = !x; };
-const VERSION = '0.9.1', frage = new URLSearchParams(location.search), test = frage.has('test');
+const VERSION = '0.9.2', frage = new URLSearchParams(location.search), test = frage.has('test');
 const beruehrung = matchMedia('(pointer: coarse)').matches, klein = Math.min(screen.width, screen.height) < 600;
 const option = { grafik: beruehrung && klein ? 'niedrig' : navigator.gpu ? 'hoch' : 'mittel', ton: true, stimmen: 'laut', ...(speicher.lies('optionen') || {}) };
 if (['niedrig', 'mittel', 'hoch'].includes(frage.get('grafik'))) option.grafik = frage.get('grafik');
@@ -156,11 +156,11 @@ const buehne = {
   },
   // Weißer Fleck: Die KI entwirft einen Bauplan, src/umweg.js prüft ihn. Beim Warten stehen die Namen da, die schon zu lesen sind
   entwerfe(text, frueher) {
-    const a = daten.umweg, stopp = new AbortController(), lauf = { abgebrochen: false, grund: '' }; let da = [], extra = '', zeige = () => {}, ende;
-    const schluss = new Promise((ok) => { ende = ok; }), frist = setTimeout(() => { lauf.grund = 'zu langsam'; stopp.abort(); ende(null); }, a.frist * 1000);
-    entwirf(text, frueher, (n) => live.frage(n, { signal: stopp.signal, text: (t) => { da = namen(t); zeige(); } }), () => { extra = a.nochmal; da = []; zeige(); }).then((p) => { if (!p) lauf.grund = 'das Rätsel ging nicht auf'; ende(p); }, (e) => { if (!stopp.signal.aborted) { lauf.grund = e?.code || e?.message || 'unbekannt'; console.warn('Umweg:', lauf.grund); } ende(null); }).finally(() => clearTimeout(frist));
+    const a = daten.umweg, stopp = new AbortController(), lauf = { abgebrochen: false, grund: '' }; let not = null, da = [], extra = '', zeige = () => {}, ende;
+    const schluss = new Promise((ok) => { ende = ok; }), frist = setTimeout(() => { lauf.grund = 'zu langsam'; stopp.abort(); ende(not); }, a.frist * 1000);
+    entwirf(text, frueher, (n) => live.frage(n, { signal: stopp.signal, gruendlich: true, text: (t) => { da = namen(t); zeige(); } }), (p) => { not = p; extra = p ? a.feiner : a.nochmal; da = []; zeige(); }).then((p) => { if (!p) lauf.grund = 'das Rätsel ging nicht auf'; ende(p); }, (e) => { if (!stopp.signal.aborted) { lauf.grund = e?.code || e?.message || 'unbekannt'; console.warn('Umweg:', lauf.grund); } ende(null); }).finally(() => clearTimeout(frist));
     lauf.warte = async () => {
-      const w = $('warten'), p = w.querySelector('p'), k = w.querySelector('button'); let n = 0; k.textContent = a.abbrechen; k.onclick = () => { lauf.abgebrochen = true; stopp.abort(); ende(null); };
+      const w = $('warten'), p = w.querySelector('p'), k = w.querySelector('button'); let n = 0; k.textContent = a.abbrechen; k.onclick = () => { lauf.abgebrochen = true; stopp.abort(); ende(not); };
       zeige = () => { p.textContent = da.length ? `${a.entsteht} ${da.slice(-3).join(', ')}` : extra || a.warten[n % a.warten.length]; }; const takt = setInterval(() => { n++; zeige(); }, 4500); zeige(); an(w); hud();
       try { return await schluss; } finally { clearInterval(takt); zeige = () => {}; an(w, false); }
     }; return lauf;
