@@ -34,7 +34,7 @@ export class Spiel {
     for (const [art, a, w] of befehle || []) {
       const z = this.z;
       if (art === 'sag') await this.b.sag(a, w);
-      else if (art === 'eigen') { const e = z.eigen; if (e) await this.b.sag(a, w.replace(/\{(\w+)\}/g, (_, k) => e[k])); }
+      else if (art === 'eigen') { const e = z.eigen; if (e) await this.b.sag(a, w.replace(/\{(\w+)\}/g, (_, k) => e[k]), true); }
       else if (art === 'gib') { if (!z.dinge.includes(a)) z.dinge.push(a); this.b.geaendert(); }
       else if (art === 'nimm') { z.dinge = z.dinge.filter((x) => x !== a); this.b.geaendert(); }
       else if (art === 'setze') { z.merker[a] = w; this.b.geaendert(); }
@@ -104,7 +104,7 @@ export class Spiel {
     for (;;) {
       const text = await this.b.tippe(a); if (!text) return false; verlauf.push([text]);
       const antwort = this.b.antworte(a, auftrag(a, verlauf, l.ausreden)); // läuft schon, während Bastian spricht
-      await this.b.sag('bastian', text); const r = await antwort.hoere((t) => this.b.sag(a.wer, t));
+      await this.b.sag('bastian', text, true); const r = await antwort.hoere((t) => this.b.sag(a.wer, t, true));
       if (!r) { if (!antwort.abgebrochen) { await this.b.sag(a.wer, a.stoerung); this.b.melde?.(a.stoerungHinweis); } return false; }
       if (r.ausgang === 'nachfrage') { if (verlauf.length > a.nachfragen) return false; verlauf.at(-1)[1] = r.zeilen.join(' '); continue; }
       this.z.eigen = { text, name: r.name, blick: r.blick }; l.ausreden = [...(l.ausreden || []), text].slice(-6);

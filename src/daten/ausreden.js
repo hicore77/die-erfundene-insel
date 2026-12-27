@@ -6,6 +6,7 @@ export const ausreden = {
     wer: 'enno', gespraech: 'frage',
     kopf: 'Was macht der Fels hier?', platzhalter: 'Der Fels ist in Wahrheit …', knopf: 'Behaupten', zurueck: 'Zurück', laenge: 160,
     hinweis: 'Enno antwortet live mit KI. Das zählt zu deinem Claude-Kontingent.',
+    hinweisStimme: 'Die Stimmen kosten etwa einen Cent.',
     warten: ['Enno misst die Ausrede nach …', 'Enno legt den Zollstock an …', 'Enno schlägt im Logbuch nach …', 'Enno sucht die passende Spalte für Ausreden …'],
     abbrechen: 'Lieber eine fertige Antwort',
     // Wenn keine Antwort kommt. Der Satz ist schon aufgenommen.

@@ -1,7 +1,7 @@
 # Insel Ungefähr
 
 Die erfundene Insel. Ein Point-and-Click-Adventure in 3D für den Browser, mit Maus, Touchpad und Touch.
-Testversion 0.8.0: der Maßstabstrand mit vier Wegen ins Dorf und das Dorf Vorläufig mit dem Haus ohne Tür, drei Lösungen und zwei Ankünften.
+Testversion 0.8.1: der Maßstabstrand mit vier Wegen ins Dorf und das Dorf Vorläufig mit dem Haus ohne Tür, drei Lösungen und zwei Ankünften.
 
 - Ausprobieren: `npm start`, dann http://localhost:8080
 - Prüfen: `npm install`, dann `npm test` (Rätsellogik und alle Verläufe im echten Browser)
@@ -12,3 +12,5 @@ Testversion 0.8.0: der Maßstabstrand mit vier Wegen ins Dorf und das Dorf Vorl�
 - `src/welt`: 3D-Szene: Strand, Palmen, Meer, Himmel und Figuren
 - `material/stimmen`: Sprachaufnahmen, erzeugt mit `werkzeug/stimmen.mjs` (kostenpflichtig, ohne `--los` wird nur gezählt)
 - `quellen.md`: Herkunft und Lizenzen
+
+Live-Stimme: `dienst/stimme.js` läuft als Cloudflare Worker `ennos-stimme` und spricht Sätze, die erst im Spiel entstehen. Schlüssel und Adresse stehen nur bei Cloudflare. Tagesgrenze: Variable `TAG` (Bytes, 20000 sind 0,30 $).

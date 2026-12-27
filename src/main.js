@@ -8,6 +8,7 @@ import { schluessel } from './daten/sprechtext.js';
 import { klang } from './ton.js';
 import { ki as live } from './ki.js';
 import { Leser } from './ausrede.js';
+import { stimme } from './stimme.js';
 import * as karte from './karte.js';
 import { baueStrand } from './welt/strand.js';
 import { baueDorf } from './welt/dorf.js';
@@ -18,7 +19,7 @@ let laedt = true; // solange ein Ort aufgebaut wird, stehen Bild und Kamera stil
 const bauten = { strand: baueStrand, dorf: baueDorf };
 
 const $ = (id) => document.getElementById(id), an = (e, x = true) => { e.hidden = !x; };
-const VERSION = '0.8.0', frage = new URLSearchParams(location.search), test = frage.has('test');
+const VERSION = '0.8.1', frage = new URLSearchParams(location.search), test = frage.has('test');
 const beruehrung = matchMedia('(pointer: coarse)').matches, klein = Math.min(screen.width, screen.height) < 600;
 const option = { grafik: beruehrung && klein ? 'niedrig' : navigator.gpu ? 'hoch' : 'mittel', ton: true, stimmen: 'laut', ...(speicher.lies('optionen') || {}) };
 if (['niedrig', 'mittel', 'hoch'].includes(frage.get('grafik'))) option.grafik = frage.get('grafik');
@@ -107,13 +108,14 @@ function ausDemOff(x, z) {
 }
 
 // ---------- Bühne: das, was die Logik auslöst ----------
-let weiterF = null, gesprochen = 0, meldeEnde = 0;
+let weiterF = null, gesprochen = 0, liveGesprochen = 0, meldeEnde = 0;
+const liveTon = (wer, text) => (option.ton && option.stimmen !== 'aus' ? stimme.hole(wer, text) : null);
 const buehne = {
-  async sag(wer, text) {
+  async sag(wer, text, frei) { // frei: Der Satz ist erst im Spiel entstanden, dafür gibt es höchstens eine Live-Stimme
     const f = daten.figuren[wer]; redner = wer; $('rede').querySelector('b').textContent = f.name; $('rede').querySelector('b').style.color = f.farbe; $('rede').querySelector('p').textContent = text; an($('rede')); hud();
-    const k = schluessel(wer, text), dauer = option.ton && option.stimmen !== 'aus' && aufnahmen[k], s = dauer ? klang.sprich(k) : null, lesen = 1.5 + text.length * 0.062;
-    s?.los.then((x) => { gesprochen += x; });
-    const vonSelbst = async () => { if (s && await Promise.race([s.los, warte(1.5)])) await warte(dauer + 0.35); else await warte(lesen); }; // mit Stimme geht es nach dem letzten Wort weiter
+    const k = schluessel(wer, text), dauer = option.ton && option.stimmen !== 'aus' && aufnahmen[k], ton = dauer ? k : frei ? liveTon(wer, text) : null, s = ton ? klang.sprich(ton) : null, lesen = 1.5 + text.length * 0.062;
+    s?.los.then((x) => { gesprochen += x; if (frei) liveGesprochen += x; });
+    const vonSelbst = async () => { if (s && await Promise.race([s.los, warte(dauer ? 1.5 : 4)])) await warte(s.dauer + 0.35); else { s?.stopp(); await warte(lesen); } }; // mit Stimme geht es nach dem letzten Wort weiter
     await Promise.race([new Promise((ok) => { weiterF = ok; }), vonSelbst()]); s?.stopp(); weiterF = null; redner = null; an($('rede'), false);
   },
   waehle(texte, frei) { return new Promise((ok) => { const w = $('wahl'); w.replaceChildren(...texte.map((t, i) => el('button', t, (e) => { e.stopPropagation(); an(w, false); ok(i); }))); w.children[frei]?.classList.add('frei'); an(w); hud(); }); },
@@ -121,7 +123,7 @@ const buehne = {
   ki: () => live.bereit,
   tippe(a) {
     return new Promise((ok) => {
-      const f = $('eingabe'), t = $('ausrede'), [los, zurueck] = f.querySelectorAll('button'); f.querySelector('label').textContent = a.kopf; t.placeholder = a.platzhalter; t.maxLength = a.laenge; t.value = ''; los.textContent = a.knopf; zurueck.textContent = a.zurueck; $('eingabe-hinweis').textContent = a.hinweis;
+      const f = $('eingabe'), t = $('ausrede'), [los, zurueck] = f.querySelectorAll('button'); f.querySelector('label').textContent = a.kopf; t.placeholder = a.platzhalter; t.maxLength = a.laenge; t.value = ''; los.textContent = a.knopf; zurueck.textContent = a.zurueck; $('eingabe-hinweis').textContent = a.hinweis + (stimme.bereit && option.ton && option.stimmen !== 'aus' ? ' ' + a.hinweisStimme : '');
       const zaehle = () => { $('uebrig').textContent = t.value.length > a.laenge * 0.6 ? `noch ${a.laenge - t.value.length}` : ''; los.disabled = !/\p{L}{2}/u.test(t.value); }, fertig = (x) => { t.blur(); an(f, false); if (beruehrung) { scrollTo(0, 0); groesse(); } ok(x); }; // die Bildschirmtastatur kann die Seite verschoben haben
       t.oninput = zaehle; f.onsubmit = (e) => { e.preventDefault(); if (!los.disabled) fertig(t.value.replace(/\s+/g, ' ').trim()); }; zurueck.onclick = () => fertig(null);
       f.onkeydown = (e) => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); f.requestSubmit(); } else if (e.key === 'Escape') fertig(null); };
@@ -129,12 +131,20 @@ const buehne = {
     });
   },
   antworte(a, nachrichten) {
-    const stopp = new AbortController(), zeilen = [], leser = new Leser(a, (t) => { zeilen.push(t); wecke(); }); let wecke = () => {}, zu = false;
+    const stopp = new AbortController(), zeilen = [], leser = new Leser(a, (t) => { zeilen.push([t, liveTon(a.wer, t)]); wecke(); }); let wecke = () => {}, zu = false;
     live.frage(nachrichten, { signal: stopp.signal, text: (t) => leser.lies(t) }).then((t) => leser.lies(t, true)).catch((e) => { if (!stopp.signal.aborted) console.warn('Live-Antwort:', e?.code || e?.message); }).finally(() => { zu = true; wecke(); });
     const lauf = { abgebrochen: false, async hoere(sag) {
       const w = $('warten'), p = w.querySelector('p'), k = w.querySelector('button'); let n = 0; k.textContent = a.abbrechen; k.onclick = () => { lauf.abgebrochen = zu = true; stopp.abort(); wecke(); };
       const takt = setInterval(() => { p.textContent = a.warten[++n % a.warten.length]; }, 4500); p.textContent = a.warten[0];
-      try { for (;;) { if (lauf.abgebrochen) return null; if (zeilen.length) { an(w, false); await sag(zeilen.shift()); continue; } if (zu) break; an(w); hud(); await new Promise((ok) => { wecke = ok; }); } } finally { clearInterval(takt); an(w, false); }
+      // Der Text wartet kurz auf die Stimme, sonst wäre die Pointe schon gelesen, bevor man sie hört
+      const stimmeDa = async (ton) => { an(w); hud(); await Promise.race([ton.catch(() => {}), warte(5), new Promise((ok) => { wecke = () => { if (lauf.abgebrochen) ok(); }; })]); wecke = () => {}; };
+      try {
+        for (;;) {
+          if (lauf.abgebrochen) return null;
+          if (zeilen.length) { const [t, ton] = zeilen[0]; if (ton) { await stimmeDa(ton); if (lauf.abgebrochen) return null; } zeilen.shift(); an(w, false); await sag(t); continue; }
+          if (zu) break; an(w); hud(); await new Promise((ok) => { wecke = ok; });
+        }
+      } finally { clearInterval(takt); an(w, false); }
       return leser.ergebnis();
     } }; return lauf;
   },
@@ -376,6 +386,6 @@ async function los() {
   let auto = speicher.lies('auto'); if (auto?.fertig) auto = null; let direkt = false; try { direkt = sessionStorage.getItem('insel-weiter'); sessionStorage.removeItem('insel-weiter'); } catch { /* egal */ }
   const k = $('titelknoepfe'); if (auto) k.append(el('button', 'Weiterspielen', () => start(auto))); k.append(el('button', 'Neues Spiel', () => start(null))); an($('laden'), false); an(k); if (direkt && auto) start(auto);
   if (!test) R.setAnimationLoop(bild);
-  window.__spiel = { VERSION, R, get bildner() { return bildner; }, get stimmen() { return gesprochen; }, get pegel() { return klang.pegel(); }, schritt, male: () => bildner.male(), ort: bildort, treffer, get zustand() { return spiel.z; }, get logbuch() { return spiel.logbuch; }, get beschaeftigt() { return beschaeftigt; }, info: () => ({ webgpu: !!R.backend.isWebGPUBackend, dreiecke: R.info.render.triangles, aufrufe: R.info.render.drawCalls, baum: welt.dreieckeBaum, ms: bildMs, pr, stufe }), bastian: () => welt.figuren.bastian.obj.position.toArray(), klecks: karte.klecksOrt, pfadPunkte: karte.pfadPunkte, get laedt() { return laedt; }, get blick() { return kw.a; }, get gedreht() { return schwenkZ; }, dreh: (w) => { zurueck = false; schwenkZ = w; }, kam, get welt() { return welt; }, zoom };
+  window.__spiel = { VERSION, R, get bildner() { return bildner; }, get stimmen() { return gesprochen; }, get liveStimmen() { return liveGesprochen; }, get pegel() { return klang.pegel(); }, schritt, male: () => bildner.male(), ort: bildort, treffer, get zustand() { return spiel.z; }, get logbuch() { return spiel.logbuch; }, get beschaeftigt() { return beschaeftigt; }, info: () => ({ webgpu: !!R.backend.isWebGPUBackend, dreiecke: R.info.render.triangles, aufrufe: R.info.render.drawCalls, baum: welt.dreieckeBaum, ms: bildMs, pr, stufe }), bastian: () => welt.figuren.bastian.obj.position.toArray(), klecks: karte.klecksOrt, pfadPunkte: karte.pfadPunkte, get laedt() { return laedt; }, get blick() { return kw.a; }, get gedreht() { return schwenkZ; }, dreh: (w) => { zurueck = false; schwenkZ = w; }, kam, get welt() { return welt; }, zoom };
 }
 los().catch((e) => { console.error(e); fehler(e); });
