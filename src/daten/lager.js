@@ -198,7 +198,7 @@ export const dinge = {
       { tue: [['sag', 'bastian', 'Der Weg geht bis an die Kante und hört auf. Genau gegenüber geht er weiter, als hätte ihn nur kurz jemand unterbrochen.']] }
     ],
     nutzen: [
-      { wenn: { knickFrei: true }, tue: [['ende']] },
+      { wenn: { knickFrei: true }, tue: [['bilanz'], ['ort', 'kreuz', 'oben']] },
       { reihum: [
         [['sag', 'bastian', 'Zwölf Schritt. Mein persönlicher Rekord im Weitsprung war eine Pfütze. Ich habe sie nicht geschafft.']],
         [['sag', 'griet', 'Nur zu, springen Sie! Warten Sie, ich schreibe Ihnen vorher noch schnell den Beleg.']]
@@ -227,7 +227,7 @@ export const dinge = {
       { tue: [['sag', 'bastian', 'Eine solide Brücke. Davor hängt ein Schild: „Betreten erst nach Abnahme. Abnahme erst nach Betreten.“']] }
     ],
     nutzen: [
-      { wenn: { knickFrei: true }, tue: [['ende']] },
+      { wenn: { knickFrei: true }, tue: [['bilanz'], ['ort', 'kreuz', 'oben']] },
       { wenn: { gemessen: true }, tue: [['sag', 'enno', 'Zurück! Der letzte Daumen dieser Brücke ist ungenehmigt!']] },
       { tue: [['sag', 'bodo', 'Halt, halt, halt. Die ist noch nicht abgenommen. Wenn Sie jetzt durchbrechen, bin ich schuld. Nachher ist es der Stempel.']] }
     ],
@@ -295,7 +295,7 @@ export const dinge = {
     name: 'Fähre', tat: 'Einsteigen', sichtbarWenn: { knick: 'faehre' },
     ansehen: [{ tue: [['sag', 'bastian', 'Ein Fährboot über einem Abgrund. Es hat sogar einen Anker. Der hängt auch nur so da und wundert sich.']] }],
     nutzen: [
-      { wenn: { knickFrei: true }, tue: [['kamera', 'gondel'], ['sag', 'fiete', 'Bitte alles einsteigen! Festhalten ist freiwillig, aber sehr beliebt.'], ['ende']] },
+      { wenn: { knickFrei: true }, tue: [['kamera', 'gondel'], ['sag', 'fiete', 'Bitte alles einsteigen! Festhalten ist freiwillig, aber sehr beliebt.'], ['bilanz'], ['ort', 'kreuz', 'oben']] },
       { reihum: [
         [['sag', 'fiete', 'Noch nicht einsteigen! Dann schaukelt es. Und wenn es schaukelt, sehe ich mein Frühstück wieder. Es war Suppe.']],
         [['sag', 'bastian', 'Solange der Fährmann diese Farbe hat, steige ich nicht ein. Ich habe nur das eine Hemd.']]

@@ -50,6 +50,8 @@ export const klang = {
     else if (n === 'summen') [196, 247, 294, 247, 220, 196].forEach((f, i) => { ton(f, f * 0.99, 0.62, 0.13, 'triangle', i * 0.42); ton(f / 2, f / 2, 0.6, 0.12, 'sine', i * 0.42); });
     else if (n === 'schnarchen') { ton(74, 112, 0.9, 0.2, 'sawtooth'); rauschen(1, 0.3, 230); ton(420, 260, 0.7, 0.06, 'sine', 1.05); }
     else if (n === 'hick') { ton(210, 640, 0.11, 0.26); ton(520, 190, 0.09, 0.14, 'triangle', 0.1); }
+    else if (n === 'holz') { rauschen(0.05, 0.5, 900); ton(210, 120, 0.09, 0.3, 'triangle'); ton(180, 105, 0.09, 0.22, 'triangle', 0.16); }
+    else if (n === 'balken') { ton(64, 92, 0.9, 0.2, 'sawtooth'); rauschen(1.1, 0.35, 210); ton(148, 205, 0.5, 0.05, 'sawtooth', 0.35); }
     else if (n === 'reiben') rauschen(0.09, 0.16, 2400);
     else if (n === 'schritt') rauschen(0.07, 0.1, 900);
   }
