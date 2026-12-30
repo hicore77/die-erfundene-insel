@@ -16,7 +16,7 @@ const buehne = {
   antworte: (a) => { const l = { abgebrochen: false, async hoere(sag) { const arten = [...Object.keys(a.ausgaenge), 'nachfrage', null, 'abbruch'], g = arten[await naechste(arten.length)]; if (g === 'abbruch') l.abgebrochen = true; if (!g || g === 'abbruch') return null; await sag('Test'); return { ausgang: g, zeilen: ['Test'], name: 'Testfels', blick: 'Test' }; } }; return l; },
   // Weißer Fleck: statt der KI kommt einer der fertigen Umwege
   entwerfe: () => ({ warte: async () => plan }), waechst: async () => {},
-  karte: async (m) => { if (m === 'ansehen') return; if (spiel.blattFrei(m)) await spiel.blattFertig(m); else await spiel.blattGesperrt(m); }
+  karte: async (m) => { if (m === 'ansehen' || m === 'heimat') return; if (spiel.blattFrei(m)) await spiel.blattFertig(m); else await spiel.blattGesperrt(m); }
 };
 const naechste = async (n) => { if (!wahlListe.length) throw new Mehr(n); return wahlListe.shift(); };
 class Mehr { constructor(n) { this.n = n; } }
@@ -51,7 +51,7 @@ let fehler = 0;
 for (const o of Object.values(daten.orte)) for (const [id, d] of Object.entries(o.dinge)) for (const r of [...d.ansehen, ...d.nutzen, ...Object.values(d.mit || {}).flat()]) for (const f of r.reihum || []) { for (const [art] of f) if (!['sag', 'gag', 'klang', 'kamera'].includes(art)) { console.error(`Spaß ${id} verändert den Spielstand: ${art}`); fehler++; } f.filter(([art]) => art === 'sag').forEach(([, w, t]) => buehne.sag(w, t)); }
 const nur = process.argv[2], strand = daten.orte.strand, dorf = daten.orte.dorf;
 // ohne Angabe laufen alle Logbuch-Fälle gleichzeitig in eigenen Prozessen
-if (nur === undefined) { const c = await Promise.all(['leer', 'lager', 'ohneki', ...Object.keys(strand.verlaeufe)].map((n) => new Promise((ok) => spawn(process.execPath, [process.argv[1], n], { stdio: 'inherit' }).on('exit', ok)))); process.exit(c.some(Boolean) || fehler ? 1 : 0); }
+if (nur === undefined) { const c = await Promise.all(['leer', 'lager', 'kreuz', 'ohneki', ...Object.keys(strand.verlaeufe)].map((n) => new Promise((ok) => spawn(process.execPath, [process.argv[1], n], { stdio: 'inherit' }).on('exit', ok)))); process.exit(c.some(Boolean) || fehler ? 1 : 0); }
 
 // Alle erreichbaren Stände ab den Anfängen; fertig(z) sagt, wo die Suche ankommt. Liefert Zahl, Sackgassen und Ziele.
 async function suche(anfaenge, fertig, logbuch, ohneFragen) { // ohneFragen: einmalige Fragen ohne Folgen zählen nicht als eigener Stand
@@ -70,9 +70,22 @@ const abProbe = (ort, merker = {}, dinge = []) => { const p = daten.orte[ort].pr
 // Griets Lager mit Rückweg ins Dorf, in einem eigenen Prozess: jede Mischung nützlicher Dinge und jede Vorgeschichte, alle drei Antworten führen zum Kreuz
 if (nur === 'lager') {
   const an = [...['', 'kohle', 'zwieback', 'brot', 'kohle+zwieback', 'kohle+brot', 'knoedel', 'knoedel+zwieback'].map((d) => abProbe('lager', { route: d.length % 2 ? 'umweg' : 'weg' }, d ? d.split('+') : [])), abProbe('lager', { see: 'tee', schildAb: false, getauscht: false, uebel: true, tuer: 'geheim' }), abProbe('lager', { see: 'tasse', schildAb: false, getauscht: false, kaff: true, tuer: 'geliefert', kopf: true }, ['kohle'])]; let zahl = 0;
-  for (const z of an) { const s = await suche([z], (x) => x.fertig, '{"gesehen":[],"zuletzt":"","partien":0}', true), da = new Set(s.ziele.map((x) => x.merker.knick)); zahl += s.zahl; if (s.sack || da.size !== Object.keys(daten.orte.lager.verlaeufe).length || s.ziele.some((x) => !x.merker.knickFrei || !x.dinge.includes('seil') || !x.dinge.includes('karte'))) { console.error('FEHLER in Griets Lager', z.dinge, s.sack, [...da]); fehler++; } hilfeDa(s); }
+  for (const z of an) { const s = await suche([z], (x) => x.wo === 'kreuz', '{"gesehen":[],"zuletzt":"","partien":0}', true), da = new Set(s.ziele.map((x) => x.merker.knick)); zahl += s.zahl; if (s.sack || da.size !== Object.keys(daten.orte.lager.verlaeufe).length || s.ziele.some((x) => !x.merker.knickFrei || !x.dinge.includes('seil') || !x.dinge.includes('karte'))) { console.error('FEHLER in Griets Lager', z.dinge, s.sack, [...da]); fehler++; } hilfeDa(s); }
   const p = await suche([abProbe('see')], (z) => z.wo === 'lager', '{"gesehen":[],"zuletzt":"","partien":0}', true); if (p.sack || !p.ziele.length) { console.error('FEHLER: Probe am Kaffeesee'); fehler++; }
   console.log(`Griets Lager mit Rückweg: ${an.length} Arten anzukommen, ${zahl} Spielstände, Lösungen: ${Object.keys(daten.orte.lager.verlaeufe).join(', ')}`); if (fehler) { console.error('FEHLER in den Rätseldaten'); process.exit(1); } process.exit(0);
+}
+// Das Kreuz: jede der 81 Antwortfolgen (dazu der Umweg) führt zum passenden Finale, mit und ohne Kohle und Brot aus den Orten davor
+if (nur === 'kreuz') {
+  const { bilanz, orte } = daten, L = '{"gesehen":[],"zuletzt":"","partien":0}', zahl = {}, viele = new Map();
+  for (const antwort of ['denkmal', 'koffer', 'klecks', '']) for (const tuer of Object.keys(orte.dorf.verlaeufe)) for (const see of Object.keys(orte.see.verlaeufe)) for (const knick of Object.keys(orte.lager.verlaeufe)) {
+    const m = { antwort, route: antwort ? 'weg' : 'umweg', tuer, see, knick }, b = bilanz(m); zahl[b.ausgang] = (zahl[b.ausgang] || 0) + 1; for (const d of [[], ['kohle'], ['brot', 'kohle', 'zwieback']]) { const z = abProbe('kreuz', { ...m, ...b }, d); if (d.length < 3 && (viele.has(b.ausgang + d))) continue; viele.set(b.ausgang + d + (d.length > 2 ? antwort + tuer + see + knick : ''), z); }
+  }
+  // Jede Vorgeschichte einmal mit allen Begrüßungen, die Suche selbst je Finale mit jeder Taschenfüllung
+  let staende = 0; for (const [k, z] of viele) { spiel.lade(z); spiel.logbuch = JSON.parse(L); spiel.z.besucht = spiel.z.besucht.filter((x) => x !== 'kreuz'); wahlListe = []; await spiel.vorspann(); if (z.dinge.length > 4 && viele.has(z.merker.ausgang + '!')) continue; if (z.dinge.length > 4) viele.set(z.merker.ausgang + '!', z);
+    if (k.endsWith('!')) continue; const s = await suche([spiel.sichere()], (x) => x.fertig, L, true); staende += s.zahl; if (s.sack || !s.ziele.length || s.ziele.some((x) => !x.merker.kreuzFrei)) { console.error('FEHLER am Kreuz', k, s.sack, s.ziele.length); fehler++; } hilfeDa(s); }
+  for (const a of Object.keys(orte.kreuz.verlaeufe)) if (!zahl[a]) { console.error('Finale nie erreichbar', a); fehler++; }
+  for (const [n, p] of Object.entries(orte.kreuz.proben)) for (const k of Object.keys(p.merker)) if (!(k in daten.anfangszustand)) { console.error('Probe', n, 'setzt unbekannten Merker', k); fehler++; }
+  console.log(`Das Kreuz: ${staende} Spielstände, Vorgeschichten je Finale: ${JSON.stringify(zahl)}`); if (fehler) { console.error('FEHLER in den Rätseldaten'); process.exit(1); } process.exit(0);
 }
 const zuletzt = nur === 'leer' || nur === 'ohneki' ? '' : nur, lb = JSON.stringify({ gesehen: zuletzt ? [zuletzt] : [], zuletzt, partien: zuletzt ? 1 : 0 });
 spiel.logbuch = JSON.parse(lb); spiel.neu(); const s1 = await suche([spiel.sichere()], (z) => z.wo !== 'strand', lb);

@@ -118,3 +118,12 @@ export function baueRundsee(szene, guete, sonne, [cx, cz], R, y, farbe, saum, cr
   const glanz = vec3(1, 0.72, 0.42).mul(pow(nm, 900).mul(9).add(pow(nm, 120).mul(0.7))), koerper = mix(farbe, saum, rand.mul(rand).mul(0.85)).add(creme.mul(n1.mul(0.035)));
   m.colorNode = mix(koerper.mul(F.oneMinus()).add(spiegel.mul(F)).add(glanz), creme.mul(blasen.mul(0.3).add(0.72)), crema); const o = new THREE.Mesh(new THREE.CircleGeometry(R + 0.55, 72).rotateX(-Math.PI / 2), m); o.position.set(cx, y, cz); o.raycast = () => {}; szene.add(o); return o;
 }
+
+// Meer in der Ferne bei Sonnenaufgang, von einem Hügel aus gesehen. Eine einzige Fläche, für jede Grafikstufe billig genug
+export function baueMorgenmeer(szene, guete, sonne, y, [cx, cz] = [0, 0], R = 185) {
+  bilder(guete === 'niedrig'); const s = vec3(...sonne.clone().normalize().toArray()), m = new THREE.MeshBasicNodeMaterial(), p = positionWorld, t = zeit, weg = p.sub(cameraPosition), fern = weg.length(), blick = weg.div(fern);
+  const kr = (k, vx, vy) => texture(kraeuselT, p.xz.mul(k).add(vec2(t.mul(vx), t.mul(vy)))).xy.sub(0.5), nah = smoothstep(120, 25, fern), w = kr(0.021, 0.0022, 0.003).add(kr(0.055, -0.004, 0.006).mul(0.8)).add(kr(0.17, 0.01, 0.013).mul(nah.mul(0.7))).mul(0.34), N = normalize(vec3(w.x.negate(), 1, w.y.negate())), S = reflect(blick, N), sy = max(S.y, 0.02), nm = max(dot(normalize(vec3(S.x, sy, S.z)), s), 0), F = float(0.03).add(pow(clamp(dot(blick.negate(), N), 0, 1).oneMinus(), 5).mul(0.75));
+  const kamm = texture(kraeuselT, p.xz.mul(0.055).add(vec2(t.mul(-0.004), t.mul(0.006)))).z, n = texture(schaumT, p.xz.mul(0.03)).g, gischt = smoothstep(0.66, 0.84, kamm.add(n.sub(0.5).mul(0.5))).mul(0.3);
+  const glanz = vec3(1, 0.7, 0.4).mul(pow(nm, 420).mul(5).add(pow(nm, 60).mul(0.55))), koerper = mix(vec3(0.035, 0.12, 0.17), vec3(0.1, 0.26, 0.29), n);
+  m.colorNode = koerper.mul(F.oneMinus()).add(morgenluft(sy, nm).mul(F)).add(glanz).add(vec3(0.9, 0.66, 0.55).mul(gischt)); const o = new THREE.Mesh(new THREE.CircleGeometry(R, 64).rotateX(-Math.PI / 2), m); o.position.set(cx, y, cz); o.raycast = () => {}; szene.add(o); return o;
+}
